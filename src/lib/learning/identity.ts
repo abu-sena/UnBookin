@@ -1,8 +1,9 @@
 import 'server-only';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { modules, unbooks } from '@/db/schema';
 import type { Module, Unbook } from '@/db/schema';
+import { getOriginalAccess } from '@/lib/originals/access';
 import { z } from 'zod';
 import { LearningError } from './errors';
 
@@ -15,6 +16,8 @@ export type LearningIdentity = z.infer<typeof learningIdentitySchema>;
 
 export type LearningTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+type SelectableDatabase = Pick<LearningTransaction, 'select'>;
+
 /** Validate an identity value that was already built from `requireUser()`. */
 export function assertIdentity(identity: LearningIdentity): LearningIdentity {
   const parsed = learningIdentitySchema.safeParse(identity);
@@ -23,9 +26,48 @@ export function assertIdentity(identity: LearningIdentity): LearningIdentity {
 }
 
 /**
- * The module's owning unbook, locked for update inside a transaction. The
- * unbook must belong to the user and be `ready`; anything else is `notFound`
- * so the existence of other users' modules never leaks.
+ * An Original's Unbook belongs to the admin account, so ownership alone cannot
+ * decide readability. The module's index must be inside the access window.
+ */
+async function originalModuleOpen(
+  identity: LearningIdentity,
+  module: Module,
+  unbook: Unbook,
+  database: SelectableDatabase,
+): Promise<boolean> {
+  if (!unbook.originalId) return false;
+  const access = await getOriginalAccess({ userId: identity.userId }, unbook.originalId);
+  if (access.reason === 'none') return false;
+  if (access.full) return true;
+  if (access.openModuleCount <= 0) return false;
+
+  const [before] = await database
+    .select({ value: count() })
+    .from(modules)
+    .where(
+      and(eq(modules.unbookId, module.unbookId), lt(modules.sortOrder, module.sortOrder)),
+    );
+  return Number(before?.value ?? 0) < access.openModuleCount;
+}
+
+async function assertReadableModule(
+  identity: LearningIdentity,
+  module: Module,
+  unbook: Unbook,
+  database: SelectableDatabase,
+): Promise<void> {
+  if (unbook.takenDownAt) throw new LearningError('notFound');
+  if (unbook.status !== 'ready') throw new LearningError('notFound');
+  if (unbook.userId === identity.userId) return;
+  if (await originalModuleOpen(identity, module, unbook, database)) return;
+  throw new LearningError('notFound');
+}
+
+/**
+ * The module's readable unbook, locked for update inside a transaction. A module
+ * is owned by the user, or belongs to an Original whose access window opens that
+ * module's index. Anything else is `notFound`, so other users' private modules
+ * never leak. A taken-down Unbook is hidden from everyone, including its owner.
  */
 export async function ownedReadyUnbook(
   tx: LearningTransaction,
@@ -36,10 +78,18 @@ export async function ownedReadyUnbook(
     .select({ module: modules, unbook: unbooks })
     .from(modules)
     .innerJoin(unbooks, eq(unbooks.id, modules.unbookId))
-    .where(and(eq(modules.id, moduleId), eq(unbooks.userId, identity.userId)))
+    // Only the user's own Unbooks or Originals' Unbooks are candidates, so another user's private
+    // Unbook row is never locked by this query.
+    .where(
+      and(
+        eq(modules.id, moduleId),
+        or(eq(unbooks.userId, identity.userId), isNotNull(unbooks.originalId)),
+      ),
+    )
     .for('update', { of: unbooks })
     .limit(1);
-  if (!row || row.unbook.status !== 'ready') throw new LearningError('notFound');
+  if (!row) throw new LearningError('notFound');
+  await assertReadableModule(identity, row.module, row.unbook, tx);
   return row;
 }
 
@@ -52,8 +102,9 @@ export async function ownedReadyUnbookRead(
     .select({ module: modules, unbook: unbooks })
     .from(modules)
     .innerJoin(unbooks, eq(unbooks.id, modules.unbookId))
-    .where(and(eq(modules.id, moduleId), eq(unbooks.userId, identity.userId), eq(unbooks.status, 'ready')))
+    .where(eq(modules.id, moduleId))
     .limit(1);
   if (!row) throw new LearningError('notFound');
+  await assertReadableModule(identity, row.module, row.unbook, db);
   return row;
 }

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, count, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
 import {
@@ -7,6 +7,7 @@ import {
   cardStates,
   moduleProgress,
   modules,
+  originals,
   profiles,
   quizAttempts,
   quizQuestions,
@@ -16,6 +17,8 @@ import {
   unbooks,
 } from '@/db/schema';
 import { resolveTimeZone } from '@/lib/billing/source-quota';
+import { getOriginalAccess } from '@/lib/originals/access';
+import { resolveOriginalCoverUrl } from '@/lib/originals/queries';
 import { startOfLocalDay } from './leitner';
 import { LearningError } from './errors';
 import {
@@ -67,11 +70,32 @@ export async function getUnbookPath(
   assertIdentity(identity);
 
   const [unbook] = await db
-    .select({ id: unbooks.id, title: unbooks.title, bigIdea: unbooks.bigIdea, status: unbooks.status })
+    .select({
+      id: unbooks.id,
+      userId: unbooks.userId,
+      originalId: unbooks.originalId,
+      title: unbooks.title,
+      bigIdea: unbooks.bigIdea,
+      status: unbooks.status,
+      takenDownAt: unbooks.takenDownAt,
+    })
     .from(unbooks)
-    .where(and(eq(unbooks.id, parsedId.data.unbookId), eq(unbooks.userId, identity.userId)))
+    .where(eq(unbooks.id, parsedId.data.unbookId))
     .limit(1);
-  if (!unbook || unbook.status !== 'ready') throw new LearningError('notFound');
+  if (!unbook || unbook.status !== 'ready' || unbook.takenDownAt) {
+    throw new LearningError('notFound');
+  }
+
+  let openModuleCount = Infinity;
+  if (unbook.userId !== identity.userId) {
+    if (!unbook.originalId) throw new LearningError('notFound');
+    const access = await getOriginalAccess(
+      { userId: identity.userId },
+      unbook.originalId,
+    );
+    if (access.reason === 'none') throw new LearningError('notFound');
+    openModuleCount = access.full ? Infinity : access.openModuleCount;
+  }
 
   const rows = await db
     .select({
@@ -92,7 +116,7 @@ export async function getUnbookPath(
   const nodes: PathModuleNode[] = rows.map((row, index) => {
     const status = row.status ?? 'not_started';
     const previousRead = index === 0 || rows[index - 1]?.status === 'read';
-    const state: PathModuleNode['state'] =
+    const baseState: PathModuleNode['state'] =
       status === 'read'
         ? 'done'
         : !previousRead
@@ -100,6 +124,8 @@ export async function getUnbookPath(
           : status === 'reading'
             ? 'current'
             : 'available';
+    const state: PathModuleNode['state'] =
+      index >= openModuleCount ? 'locked' : baseState;
     return {
       moduleId: row.id,
       title: row.title,
@@ -302,18 +328,10 @@ export async function getQuizForAttempt(
   const [quiz] = await db
     .select({ id: quizzes.id, moduleId: quizzes.moduleId })
     .from(quizzes)
-    .innerJoin(modules, eq(modules.id, quizzes.moduleId))
-    .innerJoin(unbooks, eq(unbooks.id, modules.unbookId))
-    .where(
-      and(
-        eq(quizzes.id, parsedId.data.quizId),
-        eq(quizzes.isActive, true),
-        eq(unbooks.userId, identity.userId),
-        eq(unbooks.status, 'ready'),
-      ),
-    )
+    .where(and(eq(quizzes.id, parsedId.data.quizId), eq(quizzes.isActive, true)))
     .limit(1);
   if (!quiz) throw new LearningError('notFound');
+  await ownedReadyUnbookRead(identity, quiz.moduleId);
 
   const questions = await db
     .select({
@@ -511,6 +529,96 @@ export async function getAttemptStatus(
     answeredQuestionIds: Object.keys(answers),
     finishedAt: attempt.finishedAt,
   };
+}
+
+export type OriginalInProgress = {
+  originalId: string;
+  slug: string;
+  title: string;
+  authorName: string;
+  coverUrl: string | null;
+  modulesRead: number;
+  modulesTotal: number;
+};
+
+/**
+ * E13-02: published Originals the caller has started, for the library. Progress
+ * is keyed by user, and a taken-down Unbook disappears from the list.
+ */
+export async function listMyOriginalsInProgress(
+  identity: LearningIdentity,
+): Promise<OriginalInProgress[]> {
+  assertIdentity(identity);
+
+  const rows = await db
+    .select({
+      originalId: originals.id,
+      slug: originals.slug,
+      title: originals.title,
+      authorName: originals.authorName,
+      coverKey: originals.coverKey,
+      unbookId: unbooks.id,
+    })
+    .from(moduleProgress)
+    .innerJoin(modules, eq(modules.id, moduleProgress.moduleId))
+    .innerJoin(unbooks, eq(unbooks.id, modules.unbookId))
+    .innerJoin(originals, eq(originals.id, unbooks.originalId))
+    .where(
+      and(
+        eq(moduleProgress.userId, identity.userId),
+        eq(originals.isPublished, true),
+        isNull(unbooks.takenDownAt),
+      ),
+    )
+    .groupBy(
+      originals.id,
+      originals.slug,
+      originals.title,
+      originals.authorName,
+      originals.coverKey,
+      unbooks.id,
+    )
+    .orderBy(asc(originals.title), asc(originals.id));
+
+  const unbookIds = rows.map((row) => row.unbookId);
+  const stats = new Map<string, { modulesRead: number; modulesTotal: number }>();
+  if (unbookIds.length > 0) {
+    const statsRows = await db
+      .select({
+        unbookId: modules.unbookId,
+        modulesTotal: count(modules.id),
+        modulesRead: sql<number>`count(distinct ${moduleProgress.moduleId}) filter (where ${moduleProgress.status} = 'read')`,
+      })
+      .from(modules)
+      .leftJoin(
+        moduleProgress,
+        and(
+          eq(moduleProgress.moduleId, modules.id),
+          eq(moduleProgress.userId, identity.userId),
+        ),
+      )
+      .where(inArray(modules.unbookId, unbookIds))
+      .groupBy(modules.unbookId);
+    for (const row of statsRows) {
+      stats.set(row.unbookId, {
+        modulesRead: Number(row.modulesRead),
+        modulesTotal: Number(row.modulesTotal),
+      });
+    }
+  }
+
+  return rows.map((row) => {
+    const counts = stats.get(row.unbookId);
+    return {
+      originalId: row.originalId,
+      slug: row.slug,
+      title: row.title,
+      authorName: row.authorName,
+      coverUrl: resolveOriginalCoverUrl(row.coverKey),
+      modulesRead: counts?.modulesRead ?? 0,
+      modulesTotal: counts?.modulesTotal ?? 0,
+    };
+  });
 }
 
 export type ModuleCardsOverview = { moduleId: string; cardIds: string[] };

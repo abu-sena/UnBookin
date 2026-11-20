@@ -7,6 +7,7 @@ import { mapTransactionStatus, verifyNotificationSignature } from '@/lib/billing
 import {
   FAILED_PAYMENT_STATUSES,
   applyPaidPayment,
+  grantOriginalPurchase,
   markPaymentFailed,
   type FailedPaymentStatus,
 } from '@/lib/billing/subscriptions';
@@ -150,7 +151,12 @@ export async function applyVerifiedNotification(
 ): Promise<{ status: number }> {
   try {
     const [payment] = await db
-      .select({ id: payments.id, userId: payments.userId, amountIdr: payments.amountIdr })
+      .select({
+        id: payments.id,
+        userId: payments.userId,
+        amountIdr: payments.amountIdr,
+        kind: payments.kind,
+      })
       .from(payments)
       .where(eq(payments.midtransOrderId, data.order_id))
       .limit(1);
@@ -171,7 +177,11 @@ export async function applyVerifiedNotification(
       const mapped = mapTransactionStatus(data);
       if (mapped === 'paid') {
         const paidAt = parseSettlementTime(data.settlement_time) ?? new Date();
-        await applyPaidPayment(tx, payment.id, paidAt);
+        if (payment.kind === 'original') {
+          await grantOriginalPurchase(tx, payment.id, paidAt);
+        } else {
+          await applyPaidPayment(tx, payment.id, paidAt);
+        }
       } else if (mapped === 'failed') {
         await markPaymentFailed(tx, payment.id, failedStatusFor(data));
       }

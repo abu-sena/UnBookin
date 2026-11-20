@@ -987,6 +987,8 @@
         "orderLimitReached": "Terlalu banyak pesanan menunggu. Selesaikan atau tunggu sebentar, lalu coba lagi.",
         "planUnavailable": "Paket ini sedang tidak tersedia.",
         "paymentNotFound": "Pesanan tidak ditemukan.",
+        "originalUnavailable": "Original ini belum tersedia.",
+        "originalAlreadyOwned": "Kamu sudah punya akses ke Original ini.",
         "midtransUnavailable": "Status pembayaran belum bisa dicek. Coba lagi nanti, ya.",
         "generic": "Ada yang belum bisa diproses. Coba lagi sebentar lagi, ya."
       }
