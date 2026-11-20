@@ -1,8 +1,16 @@
 'use server';
 
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { db } from '@/db';
+import { byokModelPrefs, byokModels } from '@/db/schema';
 import { requireUser } from '@/lib/auth/session';
+import { resolveActivePlan } from '@/lib/billing/active-plan';
 import { SourceError, toSourceErrorCode, type SourceErrorCode } from '@/lib/sources/errors';
+import {
+  getByokModelOptionsForUser,
+  type ByokModelOptions,
+} from './model-prefs';
 import {
   deleteKey,
   getKeyStatus,
@@ -81,6 +89,84 @@ export async function getByokStatus(): Promise<GetByokStatusResult> {
   const user = await requireUser('/settings/model-ai');
   try {
     return { ok: true, data: await getKeyStatus({ userId: user.id }) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const modelPrefSchema = z.strictObject({
+  category: z.enum(['module_writing', 'mentor']),
+  byokModelId: z.uuid().nullable(),
+});
+
+export type GetByokModelOptionsResult =
+  | { ok: true; data: ByokModelOptions }
+  | ByokActionFailure;
+export type SetByokModelPrefResult = { ok: true } | ByokActionFailure;
+
+/** E12 AC5: active admin-allowed models per category plus the user's current pick. */
+export async function getByokModelOptions(): Promise<GetByokModelOptionsResult> {
+  const user = await requireUser('/settings/model-ai');
+  try {
+    return { ok: true, data: await getByokModelOptionsForUser(user.id) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * E12 AC5: only a BYOK plan can choose, and the chosen model must still be
+ * active in that category. `null` clears the pick and falls back to config.
+ */
+export async function setByokModelPref(input: unknown): Promise<SetByokModelPrefResult> {
+  const user = await requireUser('/settings/model-ai');
+  const parsed = modelPrefSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalidInput' };
+
+  try {
+    const plan = await resolveActivePlan(user.id);
+    if (!plan?.byok) throw new SourceError('invalidInput');
+
+    await db.transaction(async (tx) => {
+      if (parsed.data.byokModelId === null) {
+        await tx
+          .delete(byokModelPrefs)
+          .where(
+            and(
+              eq(byokModelPrefs.userId, user.id),
+              eq(byokModelPrefs.category, parsed.data.category),
+            ),
+          );
+        return;
+      }
+
+      const [model] = await tx
+        .select({ id: byokModels.id })
+        .from(byokModels)
+        .where(
+          and(
+            eq(byokModels.id, parsed.data.byokModelId),
+            eq(byokModels.category, parsed.data.category),
+            eq(byokModels.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (!model) throw new SourceError('invalidInput');
+
+      await tx
+        .insert(byokModelPrefs)
+        .values({
+          userId: user.id,
+          category: parsed.data.category,
+          byokModelId: model.id,
+        })
+        .onConflictDoUpdate({
+          target: [byokModelPrefs.userId, byokModelPrefs.category],
+          set: { byokModelId: model.id, updatedAt: new Date() },
+        });
+    });
+
+    return { ok: true };
   } catch (error) {
     return failure(error);
   }

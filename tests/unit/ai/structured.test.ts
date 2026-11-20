@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loadPlainKey: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/byok/model-prefs', () => ({ resolveByokModelForTask: vi.fn(async () => null) }));
 vi.mock('@/db', () => ({ db: { select: mocks.select, insert: mocks.insert } }));
 vi.mock('@/lib/billing/active-plan', () => ({ resolveActivePlan: mocks.resolveActivePlan }));
 vi.mock('@/lib/byok/store', () => ({ loadPlainKey: mocks.loadPlainKey }));

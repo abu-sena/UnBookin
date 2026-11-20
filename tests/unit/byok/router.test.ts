@@ -8,8 +8,12 @@ const mocks = vi.hoisted(() => ({
   getTaskConfig: vi.fn(),
   resolveActivePlan: vi.fn(),
   loadPlainKey: vi.fn(),
+  resolveByokModelForTask: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/byok/model-prefs', () => ({
+  resolveByokModelForTask: mocks.resolveByokModelForTask,
+}));
 vi.mock('@/db', () => ({ db: { insert: mocks.insert } }));
 vi.mock('@/lib/ai/task-config', () => ({ getTaskConfig: mocks.getTaskConfig }));
 vi.mock('@/lib/billing/active-plan', () => ({ resolveActivePlan: mocks.resolveActivePlan }));
@@ -21,6 +25,7 @@ import { streamChatTask, type StreamChatEvent } from '@/lib/ai/stream-chat';
 const PLATFORM_KEY = 'platform-test-key';
 const USER_KEY = 'sk-or-v1-userkey0123456789abcdef01234567';
 const USER_ID = '8f9e3f1e-5d2a-4c6e-9b4d-1a2b3c4d5e6f';
+const SSE_DONE = 'data: [DONE]' + String.fromCharCode(10, 10);
 const config = {
   model: 'configured-primary',
   fallbackModel: 'configured-fallback',
@@ -72,6 +77,7 @@ beforeEach(() => {
   mocks.getTaskConfig.mockReset().mockResolvedValue(config);
   mocks.resolveActivePlan.mockReset().mockResolvedValue({ byok: false });
   mocks.loadPlainKey.mockReset().mockResolvedValue(null);
+  mocks.resolveByokModelForTask.mockReset().mockResolvedValue(null);
   mocks.values.mockReset().mockResolvedValue(undefined);
   mocks.insert.mockReset().mockImplementation(() => ({ values: mocks.values }));
   mocks.fetch.mockReset().mockImplementation(async () => reply());
@@ -125,7 +131,7 @@ describe('BYOK key choice in the streaming mentor router', () => {
     mocks.resolveActivePlan.mockResolvedValue({ byok: true });
     mocks.loadPlainKey.mockResolvedValue(USER_KEY);
     mocks.fetch.mockResolvedValue(
-      new Response('data: [DONE]\n\n', {
+      new Response(SSE_DONE, {
         status: 200,
         headers: { 'Content-Type': 'text/event-stream' },
       }),
@@ -160,5 +166,57 @@ describe('BYOK key choice in the streaming mentor router', () => {
       code: 'byokKeyMissing',
     });
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('BYOK model pick override', () => {
+  function requestBody(call = 0) {
+    const init = mocks.fetch.mock.calls[call]?.[1] as RequestInit;
+    return JSON.parse(String(init.body)) as { model: string };
+  }
+
+  it('uses the active pick only on a BYOK plan', async () => {
+    mocks.resolveActivePlan.mockResolvedValue({ byok: true });
+    mocks.loadPlainKey.mockResolvedValue(USER_KEY);
+    mocks.resolveByokModelForTask.mockImplementation(async (_userId: string, task: string) =>
+      task === 'outline' ? 'vendor/picked' : null,
+    );
+
+    await runStructuredTask(input);
+    expect(requestBody().model).toBe('vendor/picked');
+    expect(mocks.resolveByokModelForTask).toHaveBeenCalledWith(USER_ID, 'outline');
+  });
+
+  it('keeps the configured model when there is no pick', async () => {
+    mocks.resolveActivePlan.mockResolvedValue({ byok: true });
+    mocks.loadPlainKey.mockResolvedValue(USER_KEY);
+
+    await runStructuredTask(input);
+    expect(requestBody().model).toBe(config.model);
+  });
+
+  it('ignores any pick for a non-BYOK plan', async () => {
+    mocks.resolveByokModelForTask.mockResolvedValue('vendor/picked');
+
+    await runStructuredTask(input);
+    expect(requestBody().model).toBe(config.model);
+    expect(mocks.resolveByokModelForTask).not.toHaveBeenCalled();
+  });
+
+  it('applies the mentor pick to the streaming router', async () => {
+    mocks.resolveActivePlan.mockResolvedValue({ byok: true });
+    mocks.loadPlainKey.mockResolvedValue(USER_KEY);
+    mocks.resolveByokModelForTask.mockResolvedValue('vendor/mentor-pick');
+    mocks.fetch.mockResolvedValue(
+      new Response(SSE_DONE, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+
+    const events = await collect(streamChatTask(streamInput));
+    expect(events.at(-1)).toMatchObject({ type: 'done' });
+    expect(requestBody().model).toBe('vendor/mentor-pick');
+    expect(mocks.resolveByokModelForTask).toHaveBeenCalledWith(USER_ID, 'mentor_chat');
   });
 });
