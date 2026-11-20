@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { aiCalls } from '@/db/schema';
 import { getTaskConfig } from '@/lib/ai/task-config';
 import { resolveActivePlan } from '@/lib/billing/active-plan';
+import { resolveByokModelForTask } from '@/lib/byok/model-prefs';
 import { loadPlainKey } from '@/lib/byok/store';
 import { SourceError, type SourceErrorCode } from '@/lib/sources/errors';
 
@@ -131,12 +132,16 @@ export async function runStructuredTask<T>(
 ): Promise<StructuredTaskResult<T>> {
   const config = await getTaskConfig(input.task);
   const taskKey = await resolveTaskKey(input.userId);
+  // E12 AC5: only a BYOK plan may replace the configured model, and only with an active pick.
+  const byokModel = taskKey.byok
+    ? await resolveByokModelForTask(input.userId, input.task)
+    : null;
   const key = taskKey.key;
   const baseUrl = process.env.OPENROUTER_BASE_URL?.trim() || 'https://openrouter.ai/api/v1';
   const jsonSchema = z.toJSONSchema(input.schema);
   const totals = { costUsd: 0, costComplete: true, calls: 0 };
   const deadline = Date.now() + (input.deadlineMs ?? DEFAULT_DEADLINE_MS);
-  const models = [config.model, ...(config.fallbackModel ? [config.fallbackModel] : [])];
+  const models = [byokModel ?? config.model, ...(config.fallbackModel ? [config.fallbackModel] : [])];
 
   for (const [modelIndex, model] of models.entries()) {
     const messages: Message[] = [

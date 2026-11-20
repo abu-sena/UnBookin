@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { aiCalls } from '@/db/schema';
 import { getTaskConfig } from '@/lib/ai/task-config';
 import { resolveTaskKey } from '@/lib/ai/structured';
+import { resolveByokModelForTask } from '@/lib/byok/model-prefs';
 import { SourceError, type SourceErrorCode } from '@/lib/sources/errors';
 
 export type ChatMessage = {
@@ -173,11 +174,15 @@ function errorCodeForStatus(status: number, byok: boolean): SourceErrorCode {
 export async function* streamChatTask(input: StreamChatInput): AsyncGenerator<StreamChatEvent> {
   const config = await getTaskConfig(input.task);
   const taskKey = await resolveTaskKey(input.userId);
+  // E12 AC5: only a BYOK plan may replace the configured model, and only with an active pick.
+  const byokModel = taskKey.byok
+    ? await resolveByokModelForTask(input.userId, input.task)
+    : null;
   const key = taskKey.key;
   const baseUrl = process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL;
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const firstTokenTimeoutMs = input.firstTokenTimeoutMs ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS;
-  const models = [config.model, ...(config.fallbackModel ? [config.fallbackModel] : [])];
+  const models = [byokModel ?? config.model, ...(config.fallbackModel ? [config.fallbackModel] : [])];
 
   for (const [modelIndex, model] of models.entries()) {
     const startedAt = Date.now();
