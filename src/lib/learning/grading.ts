@@ -9,7 +9,7 @@ import { runStructuredTask } from '@/lib/ai/structured';
 import { GradeShortAnswerResult } from '@/lib/engine/grading/schemas';
 import { sourceRange } from '@/lib/generation/internal';
 import { LearningError } from './errors';
-import { assertIdentity, type LearningIdentity } from './identity';
+import { assertIdentity, ownedReadyUnbookRead, type LearningIdentity } from './identity';
 import { recordShortAnswerGrade } from './store';
 
 const inputSchema = z.strictObject({ attemptId: z.uuid(), questionId: z.uuid() });
@@ -73,6 +73,7 @@ async function loadGradingContext(
     .select({
       quizId: quizAttempts.quizId,
       answers: quizAttempts.answers,
+      moduleId: quizzes.moduleId,
       moduleContent: modules.content,
       sourceId: unbooks.sourceId,
     })
@@ -85,12 +86,11 @@ async function loadGradingContext(
         eq(quizAttempts.id, ids.attemptId),
         eq(quizAttempts.userId, identity.userId),
         isNull(quizAttempts.finishedAt),
-        eq(unbooks.userId, identity.userId),
-        eq(unbooks.status, 'ready'),
       ),
     )
     .limit(1);
   if (!attempt) throw new LearningError('notFound');
+  await ownedReadyUnbookRead(identity, attempt.moduleId);
 
   const [question] = await db
     .select({

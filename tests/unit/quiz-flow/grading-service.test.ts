@@ -25,8 +25,23 @@ const CHUNK_ID = '00000000-0000-4000-8000-000000000001';
 const attempt = {
   quizId: 'c3d4e5f6-7b8c-4d9e-af0f-2a3b4c5d6e7f',
   answers: { [QUESTION_ID]: { type: 'short_answer', text: 'Jawaban rahasia saya' } },
+  moduleId: 'b2c3d4e5-6a7b-4c8d-9e0f-1a2b3c4d5e6f',
   moduleContent: { _sourceRange: { chunkIdxFrom: 0, chunkIdxTo: 4 } },
   sourceId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+};
+const readableModule = {
+  module: {
+    id: attempt.moduleId,
+    unbookId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+    sortOrder: 0,
+  },
+  unbook: {
+    id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+    userId: '8f9e3f1e-5d2a-4c6e-9b4d-1a2b3c4d5e6f',
+    originalId: null,
+    status: 'ready',
+    takenDownAt: null,
+  },
 };
 const question = {
   type: 'short_answer',
@@ -64,7 +79,7 @@ beforeEach(() => {
 
 describe('gradeShortAnswer', () => {
   it('wraps the learner answer and source as quoted data and stores the AI grade', async () => {
-    mocks.reads.push([attempt], [question], chunks);
+    mocks.reads.push([attempt], [readableModule], [question], chunks);
 
     const result = await gradeShortAnswer(USER, { attemptId: ATTEMPT_ID, questionId: QUESTION_ID });
 
@@ -93,7 +108,7 @@ describe('gradeShortAnswer', () => {
   });
 
   it('maps invalid AI output to gradingUnavailable without storing a grade', async () => {
-    mocks.reads.push([attempt], [question], chunks);
+    mocks.reads.push([attempt], [readableModule], [question], chunks);
     mocks.runStructuredTask.mockRejectedValue(new Error('invalid json'));
 
     await expect(
