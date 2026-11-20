@@ -7,6 +7,7 @@ import { CardsResult, ModuleResult, OutlineResult, QuizResult, TaggingResult } f
 import { validateCards, validateModule, validateOutline, validateQuiz } from '@/lib/engine/generation/validate';
 import { getLocalMonthPeriod, resolveTimeZone } from '@/lib/billing/source-quota';
 import { reconcileGame } from '@/lib/game/engine';
+import { notify } from '@/lib/notify';
 import { SourceError, type SourceErrorCode } from '@/lib/sources/errors';
 import { allowedInterests } from './context';
 import { pagesProcessed, type GenerationSection } from './sections';
@@ -168,32 +169,43 @@ export function persistTagging(ids: GenerationIdentity, tagging: TaggingResult) 
 }
 
 export function finalizeGeneration(ids: GenerationIdentity) {
-  return safely(() => db.transaction(async (tx) => {
-    const pair = await lockOwnedPair(tx, ids);
-    if (!isUsable(pair)) return { charged: false };
-    const rows = await moduleRows(tx, ids.unbookId);
-    if (!rows.length) throw new SourceError('generationInvalid');
-    for (const row of rows) {
-      const state = await moduleState(tx, row);
-      if (!state.hasContent || state.questionCounts.length !== 1 ||
-          state.questionCounts[0]! < 6 || state.questionCounts[0]! > 8 ||
-          state.cardCount < 5 || state.cardCount > 8) throw new SourceError('generationInvalid');
+  return safely(async () => {
+    const result = await db.transaction(async (tx) => {
+      const pair = await lockOwnedPair(tx, ids);
+      if (!isUsable(pair)) return { charged: false, notifyReady: false };
+      const rows = await moduleRows(tx, ids.unbookId);
+      if (!rows.length) throw new SourceError('generationInvalid');
+      for (const row of rows) {
+        const state = await moduleState(tx, row);
+        if (!state.hasContent || state.questionCounts.length !== 1 ||
+            state.questionCounts[0]! < 6 || state.questionCounts[0]! > 8 ||
+            state.cardCount < 5 || state.cardCount > 8) throw new SourceError('generationInvalid');
+      }
+      const [profile] = await tx.select().from(profiles).where(eq(profiles.userId, ids.userId));
+      const now = new Date();
+      const period = getLocalMonthPeriod(now, resolveTimeZone(profile?.timezone));
+      const pages = pagesProcessed(pair.source);
+      await tx.update(unbooks).set({ status: 'ready', currentStage: 'ready', progressPct: 100,
+        completedAt: now, moduleCount: rows.length }).where(eq(unbooks.id, ids.unbookId));
+      await tx.insert(usageCounters).values({ userId: ids.userId, period, unbooksUsed: 1, pagesProcessed: pages })
+        .onConflictDoUpdate({ target: [usageCounters.userId, usageCounters.period], set: {
+          unbooksUsed: sql`${usageCounters.unbooksUsed} + 1`,
+          pagesProcessed: sql`${usageCounters.pagesProcessed} + ${pages}`,
+        } });
+      // The ready transition can unlock the first-Unbook reward and Unbook badges.
+      await reconcileGame(tx, ids.userId, now);
+      // Originals belong to an admin account; only notify the owner's own Unbooks.
+      return { charged: true, notifyReady: pair.unbook.originalId === null };
+    });
+    if (result.notifyReady) {
+      try {
+        await notify(ids.userId, { kind: 'unbook_ready', unbookId: ids.unbookId });
+      } catch {
+        console.error('generation: unbook_ready notification failed');
+      }
     }
-    const [profile] = await tx.select().from(profiles).where(eq(profiles.userId, ids.userId));
-    const now = new Date();
-    const period = getLocalMonthPeriod(now, resolveTimeZone(profile?.timezone));
-    const pages = pagesProcessed(pair.source);
-    await tx.update(unbooks).set({ status: 'ready', currentStage: 'ready', progressPct: 100,
-      completedAt: now, moduleCount: rows.length }).where(eq(unbooks.id, ids.unbookId));
-    await tx.insert(usageCounters).values({ userId: ids.userId, period, unbooksUsed: 1, pagesProcessed: pages })
-      .onConflictDoUpdate({ target: [usageCounters.userId, usageCounters.period], set: {
-        unbooksUsed: sql`${usageCounters.unbooksUsed} + 1`,
-        pagesProcessed: sql`${usageCounters.pagesProcessed} + ${pages}`,
-      } });
-    // The ready transition can unlock the first-Unbook reward and Unbook badges.
-    await reconcileGame(tx, ids.userId, now);
-    return { charged: true };
-  }));
+    return { charged: result.charged };
+  });
 }
 
 export function failGeneration(ids: GenerationIdentity, code: SourceErrorCode) {

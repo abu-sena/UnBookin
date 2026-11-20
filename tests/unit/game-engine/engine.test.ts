@@ -1,7 +1,10 @@
 ﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const notifyMock = vi.hoisted(() => vi.fn());
+
 vi.mock('server-only', () => ({}));
 vi.mock('@/db', () => ({ db: {} }));
+vi.mock('@/lib/notify', () => ({ recordInAppNotification: notifyMock }));
 
 const schema = await import('@/db/schema');
 const { PgDialect } = await import('drizzle-orm/pg-core');
@@ -65,7 +68,15 @@ function createTx() {
           const builder: Record<string, unknown> = {
             onConflictDoNothing: () => builder,
             onConflictDoUpdate: () => builder,
-            returning: async () => [{ id: `row-${inserts.length}` }],
+            returning: async () => {
+              const first = Array.isArray(values) ? values[0] : values;
+              return [
+                {
+                  id: `row-${inserts.length}`,
+                  ...(first && 'badgeId' in first ? { badgeId: first.badgeId } : {}),
+                },
+              ];
+            },
             then: (resolve: (value: unknown) => unknown) => Promise.resolve([]).then(resolve),
           };
           return builder;
@@ -262,5 +273,41 @@ describe('weekly missions', () => {
     );
     expect(apply).toMatchObject({ progress: 1 });
     expect(apply?.completedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('game notification hooks', () => {
+  /** Savepoints in the fake run inline on the same transaction. */
+  function withSavepoints(tx: unknown) {
+    (tx as { transaction: (fn: (sp: unknown) => unknown) => unknown }).transaction = (fn) => fn(tx);
+    return tx;
+  }
+
+  it('records badge and level notifications in the same transaction and survives a failed insert', async () => {
+    notifyMock.mockReset();
+    notifyMock.mockRejectedValue(new Error('insert failed'));
+    const fake = createTx();
+    withSavepoints(fake.tx);
+    seedBase(fake, [event('first_unbook', 'user', USER, 200, '2026-10-20T00:00:00Z')]);
+    fake.queue(schema.unbooks, [{ value: 1 }]);
+    fake.queue(schema.badges, [
+      { id: 'badge-1', slug: 'first-unbook', rule: { kind: 'count', metric: 'unbooks_completed', gte: 1 } },
+    ]);
+
+    await expect(reconcileGame(fake.tx, USER, NOW)).resolves.toBeTruthy();
+    expect(notifyMock).toHaveBeenCalledWith(fake.tx, USER, {
+      kind: 'badge_earned',
+      badgeSlug: 'first-unbook',
+    });
+    expect(notifyMock).toHaveBeenCalledWith(fake.tx, USER, { kind: 'level_up', level: 2 });
+  });
+
+  it('does not notify when no badge is new and the level is unchanged', async () => {
+    notifyMock.mockReset();
+    const fake = createTx();
+    withSavepoints(fake.tx);
+    seedBase(fake, [event('first_unbook', 'user', USER, 50, '2026-10-20T00:00:00Z')]);
+    await reconcileGame(fake.tx, USER, NOW);
+    expect(notifyMock).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   generateUnbook: { id: 'generate-unbook' },
   regenerateQuiz: { id: 'regenerate-quiz' },
   weeklyMissions: { id: 'weekly-missions' },
+  notifySchedule: { id: 'notify-schedule' },
 }));
 
 vi.mock('inngest/next', () => ({ serve: mocks.serve }));
@@ -22,6 +23,7 @@ vi.mock('@/inngest/ingest-source', () => ({ ingestSource: mocks.ingestSource }))
 vi.mock('@/inngest/generate-unbook', () => ({ generateUnbook: mocks.generateUnbook }));
 vi.mock('@/inngest/regenerate-quiz', () => ({ regenerateQuiz: mocks.regenerateQuiz }));
 vi.mock('@/inngest/weekly-missions', () => ({ weeklyMissions: mocks.weeklyMissions }));
+vi.mock('@/inngest/notify-schedule', () => ({ notifySchedule: mocks.notifySchedule }));
 
 type RouteModule = typeof import('@/app/api/inngest/route');
 
@@ -40,7 +42,13 @@ describe('inngest route', () => {
     expect(route.PUT).toBeDefined();
     expect(mocks.serve).toHaveBeenCalledWith({
       client: { id: 'unbookin' },
-      functions: [mocks.ingestSource, mocks.generateUnbook, mocks.regenerateQuiz, mocks.weeklyMissions],
+      functions: [
+        mocks.ingestSource,
+        mocks.generateUnbook,
+        mocks.regenerateQuiz,
+        mocks.weeklyMissions,
+        mocks.notifySchedule,
+      ],
     });
   });
 });
