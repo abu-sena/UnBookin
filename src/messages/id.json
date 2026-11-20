@@ -916,6 +916,14 @@
       "retry": "Coba lagi"
     }
   },
+  "adminErrors": {
+    "invalidInput": "Data yang dimasukkan belum valid. Periksa lagi, ya.",
+    "notFound": "Data yang dicari tidak ditemukan.",
+    "forbidden": "Tindakan ini tidak diizinkan.",
+    "conflict": "Data lain sudah memakai nilai ini.",
+    "jobsUnavailable": "Antrean pemrosesan sedang tidak tersedia. Coba lagi sebentar lagi.",
+    "processingFailed": "Belum berhasil menyimpan perubahan. Coba lagi, ya."
+  },
   "billing": {
     "common": {
       "loading": "Memuat…",
