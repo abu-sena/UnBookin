@@ -25,7 +25,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { resolveTimeZone } from '@/lib/billing/source-quota';
 import { localDate } from '@/lib/learning/leitner';
-import { notify } from '@/lib/notify';
+import { recordInAppNotification } from '@/lib/notify';
 import { allocateDomainXp, domainLevelFor, type DomainConfidence } from './domains';
 import { qualifiesForBadge, type BadgeMetrics } from './badges';
 import { levelProgress } from './levels';
@@ -413,7 +413,7 @@ async function reconcileDerived(
       },
     });
 
-  await emitGameNotifications(userId, newBadgeSlugs, previousLevel, level.level);
+  await emitGameNotifications(tx, userId, newBadgeSlugs, previousLevel, level.level);
 
   return {
     totalXp,
@@ -433,27 +433,26 @@ async function reconcileDerived(
 }
 
 /**
- * Best-effort in-app notifications for newly earned badges and a level increase.
- * Failures are swallowed so reconciliation never fails because of a notification.
+ * Best-effort in-app notifications for newly earned badges and a level increase, written in the same transaction
+ * inside a savepoint: a failure rolls back only the notification, never the reconciliation.
  */
 async function emitGameNotifications(
+  tx: GameTransaction,
   userId: string,
   newBadgeSlugs: readonly string[],
   previousLevel: number,
   nextLevel: number,
 ): Promise<void> {
-  for (const badgeSlug of newBadgeSlugs) {
+  const events: Parameters<typeof recordInAppNotification>[2][] = newBadgeSlugs.map((badgeSlug) => ({
+    kind: 'badge_earned',
+    badgeSlug,
+  }));
+  if (nextLevel > previousLevel && nextLevel >= 2) events.push({ kind: 'level_up', level: nextLevel });
+  for (const event of events) {
     try {
-      await notify(userId, { kind: 'badge_earned', badgeSlug });
+      await tx.transaction((savepoint) => recordInAppNotification(savepoint, userId, event));
     } catch {
-      console.error('game: badge_earned notification failed');
-    }
-  }
-  if (nextLevel > previousLevel && nextLevel >= 2) {
-    try {
-      await notify(userId, { kind: 'level_up', level: nextLevel });
-    } catch {
-      console.error('game: level_up notification failed');
+      console.error(`game: ${event.kind} notification failed`);
     }
   }
 }

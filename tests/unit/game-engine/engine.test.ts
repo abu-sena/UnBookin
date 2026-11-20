@@ -4,7 +4,7 @@ const notifyMock = vi.hoisted(() => vi.fn());
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/db', () => ({ db: {} }));
-vi.mock('@/lib/notify', () => ({ notify: notifyMock }));
+vi.mock('@/lib/notify', () => ({ recordInAppNotification: notifyMock }));
 
 const schema = await import('@/db/schema');
 const { PgDialect } = await import('drizzle-orm/pg-core');
@@ -277,10 +277,17 @@ describe('weekly missions', () => {
 });
 
 describe('game notification hooks', () => {
-  it('emits badge and level notifications but never fails reconciliation when notify rejects', async () => {
+  /** Savepoints in the fake run inline on the same transaction. */
+  function withSavepoints(tx: unknown) {
+    (tx as { transaction: (fn: (sp: unknown) => unknown) => unknown }).transaction = (fn) => fn(tx);
+    return tx;
+  }
+
+  it('records badge and level notifications in the same transaction and survives a failed insert', async () => {
     notifyMock.mockReset();
-    notifyMock.mockRejectedValue(new Error('mail down'));
+    notifyMock.mockRejectedValue(new Error('insert failed'));
     const fake = createTx();
+    withSavepoints(fake.tx);
     seedBase(fake, [event('first_unbook', 'user', USER, 200, '2026-10-20T00:00:00Z')]);
     fake.queue(schema.unbooks, [{ value: 1 }]);
     fake.queue(schema.badges, [
@@ -288,13 +295,17 @@ describe('game notification hooks', () => {
     ]);
 
     await expect(reconcileGame(fake.tx, USER, NOW)).resolves.toBeTruthy();
-    expect(notifyMock).toHaveBeenCalledWith(USER, { kind: 'badge_earned', badgeSlug: 'first-unbook' });
-    expect(notifyMock).toHaveBeenCalledWith(USER, { kind: 'level_up', level: 2 });
+    expect(notifyMock).toHaveBeenCalledWith(fake.tx, USER, {
+      kind: 'badge_earned',
+      badgeSlug: 'first-unbook',
+    });
+    expect(notifyMock).toHaveBeenCalledWith(fake.tx, USER, { kind: 'level_up', level: 2 });
   });
 
   it('does not notify when no badge is new and the level is unchanged', async () => {
     notifyMock.mockReset();
     const fake = createTx();
+    withSavepoints(fake.tx);
     seedBase(fake, [event('first_unbook', 'user', USER, 50, '2026-10-20T00:00:00Z')]);
     await reconcileGame(fake.tx, USER, NOW);
     expect(notifyMock).not.toHaveBeenCalled();

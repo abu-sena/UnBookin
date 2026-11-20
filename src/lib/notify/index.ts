@@ -129,3 +129,31 @@ export async function notify(userId: string, event: NotificationEvent): Promise<
   const email = await deliverEmail(userId, valid, row.id);
   return { status: 'created', notificationId: row.id, email };
 }
+
+type InAppEvent = Extract<NotificationEvent, { kind: 'badge_earned' | 'level_up' }>;
+type InsertExecutor = Pick<typeof db, 'insert'>;
+
+/**
+ * In-app-only kinds (no email) written with the CALLER's transaction, so a game reconciliation never waits on a
+ * second pool connection and a rolled-back reconciliation leaves no notification behind. Dedupe as in `notify`.
+ */
+export async function recordInAppNotification(
+  executor: InsertExecutor,
+  userId: string,
+  event: InAppEvent,
+): Promise<void> {
+  const valid = notificationEventSchema.parse(event);
+  if (isEmailEvent(valid)) throw new Error('invalidNotificationEvent');
+  await executor
+    .insert(notifications)
+    .values({
+      userId,
+      kind: valid.kind,
+      dedupeKey: dedupeKeyFor(valid),
+      data: dataFor(valid),
+      href: hrefFor(valid),
+    })
+    .onConflictDoNothing({
+      target: [notifications.userId, notifications.kind, notifications.dedupeKey],
+    });
+}
