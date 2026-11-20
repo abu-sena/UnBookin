@@ -55,3 +55,5 @@ export const subscriptionStatus = pgEnum('subscription_status', [
 export const paymentKind = pgEnum('payment_kind', ['subscription', 'original']);
 export const byokProvider = pgEnum('byok_provider', ['openrouter']);
 export const byokConnection = pgEnum('byok_connection', ['oauth', 'manual']);
+/** E12 AC5: the two task families a BYOK user can pick a model for. */
+export const byokModelCategory = pgEnum('byok_model_category', ['module_writing', 'mentor']);

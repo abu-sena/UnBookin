@@ -40,6 +40,8 @@ export const unbooks = pgTable(
     usedByok: boolean().notNull().default(false),
     costUsd: numeric({ precision: 12, scale: 6 }).notNull().default('0'),
     completedAt: timestamp({ withTimezone: true }),
+    /** E16-05: copyright takedown; hidden from its owner while under review. */
+    takenDownAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index('unbooks_user_id_idx').on(t.userId),

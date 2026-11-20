@@ -74,10 +74,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
           .from(users)
           .where(sql`lower(trim(${users.email})) = ${user.email.trim().toLowerCase()}`)
           .limit(1);
-        if (storedUser?.deletedAt) return false;
+        // E16-02: disabled accounts keep their data but can no longer sign in.
+        if (storedUser?.deletedAt || storedUser?.disabledAt) return false;
         if (storedUser) await promoteAdmin(storedUser);
       }
-      return !user.deletedAt;
+      return !user.deletedAt && !user.disabledAt;
     },
     // Build the session explicitly: with database sessions the incoming object also carries
     // `sessionToken` and the full user row, which /api/auth/session would expose to the browser.
@@ -91,6 +92,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
           image: user.image,
           role: user.role ?? 'user',
           deletedAt: user.deletedAt ?? null,
+          disabledAt: user.disabledAt ?? null,
         },
       };
     },

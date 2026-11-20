@@ -50,6 +50,13 @@
       "when": 1795094527338,
       "tag": "0006_cool_blizzard",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795143259614,
+      "tag": "0007_flashy_synch",
+      "breakpoints": true
     }
   ]
 }

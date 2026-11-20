@@ -48,6 +48,10 @@ const expectedTables = [
   'takedown_requests',
   'notification_prefs',
   'audit_logs',
+  // M9 additions (decision 2026-11-20).
+  'notifications',
+  'byok_models',
+  'byok_model_prefs',
 ];
 
 describe('PRD database schema', () => {

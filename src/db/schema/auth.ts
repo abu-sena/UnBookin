@@ -12,6 +12,8 @@ export const users = pgTable(
     image: text(),
     role: userRole().notNull().default('user'),
     deletedAt: timestamp({ withTimezone: true }),
+    /** E16-02: set by an admin; sessions are revoked and sign-in is refused. Data is kept. */
+    disabledAt: timestamp({ withTimezone: true }),
   },
   (t) => [index('users_role_idx').on(t.role), index('users_deleted_at_idx').on(t.deletedAt)],
 );

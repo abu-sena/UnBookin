@@ -52,6 +52,12 @@ describe('auth configuration', () => {
     ).toBe(false);
     expect(mocks.update).not.toHaveBeenCalled();
   });
+  it('blocks sign-ins of admin-disabled accounts (E16-02)', async () => {
+    storedUser({ id: 'off', email: 'off@example.com', deletedAt: null, disabledAt: new Date() });
+    expect(
+      await signIn({ user: { id: 'off', email: 'off@example.com' }, account: null }),
+    ).toBe(false);
+  });
   it('promotes allowlisted users during sign-in', async () => {
     storedUser({ id: 'admin', email: ' Admin@Example.com ', deletedAt: null });
     expect(await signIn({ user: { id: 'admin', email: 'admin@example.com' }, account: null })).toBe(
@@ -87,6 +93,7 @@ describe('auth configuration', () => {
         image: null,
         role: 'admin',
         deletedAt: null,
+        disabledAt: null,
       },
     });
     expect(JSON.stringify(result)).not.toContain('secret-token');

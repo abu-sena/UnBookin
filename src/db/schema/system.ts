@@ -8,12 +8,13 @@ import {
   real,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { identity } from './common';
-import { byokConnection, byokProvider } from './enums';
+import { byokConnection, byokModelCategory, byokProvider } from './enums';
 import { interests } from './interests';
 
 export const byokKeys = pgTable('byok_keys', {
@@ -102,8 +103,67 @@ export const notificationPrefs = pgTable('notification_prefs', {
   emailReviewDue: boolean().notNull().default(true),
   emailStreakRisk: boolean().notNull().default(true),
   emailWeeklySummary: boolean().notNull().default(true),
+  emailUnbookReady: boolean().notNull().default(true),
+  emailRenewal: boolean().notNull().default(true),
   pushEnabled: boolean().notNull().default(false),
 });
+/**
+ * E14-02 in-app notifications (bell). `kind` is validated in `lib/notify`; `data` holds ids and
+ * numbers only (never user content), and copy is rendered from `messages/id.json`.
+ * `(user_id, kind, dedupe_key)` is unique so a scheduled job can never notify twice.
+ */
+export const notifications = pgTable(
+  'notifications',
+  {
+    ...identity(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    dedupeKey: text().notNull(),
+    data: jsonb().$type<Record<string, string | number | boolean | null>>().notNull().default({}),
+    href: text(),
+    readAt: timestamp({ withTimezone: true }),
+    /** `sent`, `skipped` (pref off / email not configured) or `failed`; null when no email applies. */
+    emailStatus: text(),
+  },
+  (t) => [
+    uniqueIndex('notifications_user_kind_dedupe_idx').on(t.userId, t.kind, t.dedupeKey),
+    index('notifications_user_read_idx').on(t.userId, t.readAt),
+    index('notifications_user_created_idx').on(t.userId, t.createdAt),
+  ],
+);
+/** E12 AC5 / E16-03: models an admin allows BYOK users to pick, per category. */
+export const byokModels = pgTable(
+  'byok_models',
+  {
+    ...identity(),
+    category: byokModelCategory().notNull(),
+    model: text().notNull(),
+    label: text().notNull(),
+    isActive: boolean().notNull().default(true),
+    sortOrder: integer().notNull().default(0),
+  },
+  (t) => [uniqueIndex('byok_models_category_model_idx').on(t.category, t.model)],
+);
+/** A BYOK user's pick per category; falls back to `ai_task_configs` when absent or inactive. */
+export const byokModelPrefs = pgTable(
+  'byok_model_prefs',
+  {
+    ...identity(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    category: byokModelCategory().notNull(),
+    byokModelId: uuid()
+      .notNull()
+      .references(() => byokModels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    uniqueIndex('byok_model_prefs_user_category_idx').on(t.userId, t.category),
+    index('byok_model_prefs_model_idx').on(t.byokModelId),
+  ],
+);
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -128,6 +188,10 @@ export type NewAiTaskConfig = typeof aiTaskConfigs.$inferInsert;
 export type AiCall = typeof aiCalls.$inferSelect;
 export type NewAiCall = typeof aiCalls.$inferInsert;
 export type Waitlist = typeof waitlist.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;
+export type ByokModel = typeof byokModels.$inferSelect;
+export type ByokModelPref = typeof byokModelPrefs.$inferSelect;
 export type NewWaitlist = typeof waitlist.$inferInsert;
 export type TakedownRequest = typeof takedownRequests.$inferSelect;
 export type NewTakedownRequest = typeof takedownRequests.$inferInsert;

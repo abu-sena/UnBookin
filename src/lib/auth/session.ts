@@ -12,7 +12,8 @@ export async function getCurrentUser() {
   // Auth.js touches crypto before reading cookies; mark the render as request-time for Cache Components.
   await connection();
   const session = await auth();
-  if (!session?.user || session.user.deletedAt) return null;
+  // E16-02: an admin-disabled account is treated as signed out on every request.
+  if (!session?.user || session.user.deletedAt || session.user.disabledAt) return null;
   const { id, email, name, image, role } = session.user;
   return { id, email, name, image, role };
 }
