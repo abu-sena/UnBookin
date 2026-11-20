@@ -1,19 +1,16 @@
 import 'server-only';
 import { and, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { db } from '@/db';
 import {
   actions,
   cardStates,
   moduleProgress,
-  modules,
   profiles,
   quizAttempts,
   quizQuestions,
   quizzes,
   reviewCards,
-  unbooks,
 } from '@/db/schema';
 import { resolveTimeZone } from '@/lib/billing/source-quota';
 import { awardXp, dailyRefId } from '@/lib/game/xp';
@@ -310,22 +307,14 @@ export async function startQuizAttempt(
   assertIdentity(identity);
 
   return db.transaction(async (tx) => {
-    const owner = alias(unbooks, 'owner');
     const [quiz] = await tx
-      .select({ id: quizzes.id })
+      .select({ id: quizzes.id, moduleId: quizzes.moduleId })
       .from(quizzes)
-      .innerJoin(modules, eq(modules.id, quizzes.moduleId))
-      .innerJoin(owner, eq(owner.id, modules.unbookId))
-      .where(
-        and(
-          eq(quizzes.id, parsed.data.quizId),
-          eq(quizzes.isActive, true),
-          eq(owner.userId, identity.userId),
-          eq(owner.status, 'ready'),
-        ),
-      )
+      .where(and(eq(quizzes.id, parsed.data.quizId), eq(quizzes.isActive, true)))
       .limit(1);
     if (!quiz) throw new LearningError('notFound');
+    // Owner, or an Original whose access window opens this module (E13-02); taken-down is hidden.
+    await ownedReadyUnbook(tx, identity, quiz.moduleId);
 
     const [open] = await tx
       .select({ id: quizAttempts.id })

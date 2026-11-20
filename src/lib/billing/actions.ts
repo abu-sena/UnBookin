@@ -1,6 +1,6 @@
 'use server';
 
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
 import { payments, plans } from '@/db/schema';
@@ -137,7 +137,8 @@ export async function getSubscriptionOverview(): Promise<GetSubscriptionOverview
       })
       .from(payments)
       .leftJoin(plans, eq(plans.id, payments.refId))
-      .where(eq(payments.userId, user.id))
+      // Subscription history only; single Original purchases are not plans.
+      .where(and(eq(payments.userId, user.id), eq(payments.kind, 'subscription')))
       .orderBy(desc(payments.createdAt))
       .limit(10);
 

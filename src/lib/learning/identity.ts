@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, count, eq, lt } from 'drizzle-orm';
+import { and, count, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { modules, unbooks } from '@/db/schema';
 import type { Module, Unbook } from '@/db/schema';
@@ -78,7 +78,14 @@ export async function ownedReadyUnbook(
     .select({ module: modules, unbook: unbooks })
     .from(modules)
     .innerJoin(unbooks, eq(unbooks.id, modules.unbookId))
-    .where(eq(modules.id, moduleId))
+    // Only the user's own Unbooks or Originals' Unbooks are candidates, so another user's private
+    // Unbook row is never locked by this query.
+    .where(
+      and(
+        eq(modules.id, moduleId),
+        or(eq(unbooks.userId, identity.userId), isNotNull(unbooks.originalId)),
+      ),
+    )
     .for('update', { of: unbooks })
     .limit(1);
   if (!row) throw new LearningError('notFound');

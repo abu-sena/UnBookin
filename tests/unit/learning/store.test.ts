@@ -224,7 +224,8 @@ describe('createActionFromModule', () => {
 
 describe('startQuizAttempt', () => {
   it('resumes the open attempt of the same quiz', async () => {
-    fake.results.push([{ id: QUIZ_ID }]); // quiz ownership
+    fake.results.push([{ id: QUIZ_ID, moduleId: MODULE_ROW.id }]); // active quiz
+    fake.results.push([{ module: MODULE_ROW, unbook: UNBOOK_ROW }]); // ownedReadyUnbook
     fake.results.push([{ id: ATTEMPT_ID }]); // open attempt
 
     const result = await startQuizAttempt(USER, { quizId: QUIZ_ID });
@@ -234,7 +235,12 @@ describe('startQuizAttempt', () => {
   });
 
   it('creates a new attempt when none is open', async () => {
-    fake.results.push([{ id: QUIZ_ID }], [], [{ id: ATTEMPT_ID }]);
+    fake.results.push(
+      [{ id: QUIZ_ID, moduleId: MODULE_ROW.id }],
+      [{ module: MODULE_ROW, unbook: UNBOOK_ROW }],
+      [],
+      [{ id: ATTEMPT_ID }],
+    );
     const result = await startQuizAttempt(USER, { quizId: QUIZ_ID });
     expect(result).toEqual({ attemptId: ATTEMPT_ID, resumed: false });
     const insert = fake.recorded.inserts.find((entry) => entry.table === quizAttempts);
@@ -242,7 +248,7 @@ describe('startQuizAttempt', () => {
   });
 
   it('fails when the quiz belongs to another user', async () => {
-    fake.results.push([]); // ownership join -> no row
+    fake.results.push([{ id: QUIZ_ID, moduleId: MODULE_ROW.id }], []); // module not readable
     await expect(startQuizAttempt(USER, { quizId: QUIZ_ID })).rejects.toMatchObject({
       code: 'notFound',
     });
