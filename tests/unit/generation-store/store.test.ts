@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../sources/core-fake-db';
+const notifyMock = vi.hoisted(() => vi.fn());
 vi.mock('server-only', () => ({}));
 vi.mock('@/db', () => ({ db: fake.db }));
 vi.mock('@/lib/game/engine', () => ({ reconcileGame: vi.fn(async () => ({})) }));
+vi.mock('@/lib/notify', () => ({ notify: notifyMock }));
 import { reconcileGame } from '@/lib/game/engine';
 import { moduleDomains, modules, quizzes, quizQuestions, reviewCards, sources, unbooks, usageCounters } from '@/db/schema';
 import { failGeneration, finalizeGeneration, persistCards, persistModuleContent, persistOutline,
@@ -15,7 +17,8 @@ const ids = { sourceId: '00000000-0000-4000-8000-000000000010',
 const source = { id: ids.sourceId, userId: ids.userId, status: 'ready', rightsConfirmedAt: new Date(),
   type: 'text', pageCount: 3, wordCount: 601, fileDeletedAt: new Date() };
 const unbook = { id: ids.unbookId, userId: ids.userId, sourceId: ids.sourceId,
-  status: 'generating', currentStage: 'generating', costUsd: '0.5', interestId: 'interest' };
+  status: 'generating', currentStage: 'generating', costUsd: '0.5', interestId: 'interest',
+  originalId: null as string | null };
 const range = { chunkIdxFrom: 0, chunkIdxTo: 2 };
 const pending = { id: 'module', unbookId: ids.unbookId, sortOrder: 0, title: 'Title', summary: 'Summary',
   sourcePageFrom: 1, sourcePageTo: 3, content: { pending: true, _sourceRange: range } };
@@ -99,6 +102,36 @@ describe('completion and ownership', () => {
     // Only the charging call reconciles game state, in the same transaction.
     expect(reconcileGame).toHaveBeenCalledTimes(1);
     expect(vi.mocked(reconcileGame).mock.calls[0]![1]).toBe(ids.userId);
+  });
+  it('notifies the owner after commit and swallows notification failures', async () => {
+    notifyMock.mockReset();
+    notifyMock.mockRejectedValue(new Error('mail down'));
+    fake.db.insert.mockImplementationOnce((table: unknown) => {
+      return { values: (values: unknown) => {
+        fake.recorded.inserts.push({ table, values });
+        return { onConflictDoUpdate: () => Promise.resolve([]) };
+      } };
+    });
+    pair({ ...unbook, originalId: null }); state();
+    fake.results.push([{ timezone: 'Asia/Jakarta' }], [], []);
+    await expect(finalizeGeneration(ids)).resolves.toEqual({ charged: true });
+    expect(notifyMock).toHaveBeenCalledWith(ids.userId, {
+      kind: 'unbook_ready',
+      unbookId: ids.unbookId,
+    });
+  });
+  it('does not notify for an Original Unbook', async () => {
+    notifyMock.mockReset();
+    fake.db.insert.mockImplementationOnce((table: unknown) => {
+      return { values: (values: unknown) => {
+        fake.recorded.inserts.push({ table, values });
+        return { onConflictDoUpdate: () => Promise.resolve([]) };
+      } };
+    });
+    pair({ ...unbook, originalId: 'originals-id' }); state();
+    fake.results.push([{ timezone: 'Asia/Jakarta' }], [], []);
+    await expect(finalizeGeneration(ids)).resolves.toEqual({ charged: true });
+    expect(notifyMock).not.toHaveBeenCalled();
   });
   it.each([[0, 5], [5, 5], [9, 5], [6, 4], [6, 9]])(
     'rejects incomplete question/card counts %i/%i without quota', async (questions, cardCount) => {
