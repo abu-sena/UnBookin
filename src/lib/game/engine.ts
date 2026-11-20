@@ -25,6 +25,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { resolveTimeZone } from '@/lib/billing/source-quota';
 import { localDate } from '@/lib/learning/leitner';
+import { notify } from '@/lib/notify';
 import { allocateDomainXp, domainLevelFor, type DomainConfidence } from './domains';
 import { qualifiesForBadge, type BadgeMetrics } from './badges';
 import { levelProgress } from './levels';
@@ -378,8 +379,15 @@ async function reconcileDerived(
   const totalXp = ledger.reduce((sum, event) => sum + event.amount, 0);
   const level = levelProgress(totalXp);
 
+  const [previousStats] = await tx
+    .select({ level: userStats.level })
+    .from(userStats)
+    .where(eq(userStats.userId, userId))
+    .limit(1);
+  const previousLevel = previousStats?.level ?? 1;
+
   await reconcileDomains(tx, userId, now, ledger);
-  await reconcileBadges(tx, userId, streak.longestStreak, ledger);
+  const newBadgeSlugs = await reconcileBadges(tx, userId, streak.longestStreak, ledger);
 
   await tx
     .insert(userStats)
@@ -405,6 +413,8 @@ async function reconcileDerived(
       },
     });
 
+  await emitGameNotifications(userId, newBadgeSlugs, previousLevel, level.level);
+
   return {
     totalXp,
     level: level.level,
@@ -420,6 +430,32 @@ async function reconcileDerived(
     weekStart,
     timeZone,
   };
+}
+
+/**
+ * Best-effort in-app notifications for newly earned badges and a level increase.
+ * Failures are swallowed so reconciliation never fails because of a notification.
+ */
+async function emitGameNotifications(
+  userId: string,
+  newBadgeSlugs: readonly string[],
+  previousLevel: number,
+  nextLevel: number,
+): Promise<void> {
+  for (const badgeSlug of newBadgeSlugs) {
+    try {
+      await notify(userId, { kind: 'badge_earned', badgeSlug });
+    } catch {
+      console.error('game: badge_earned notification failed');
+    }
+  }
+  if (nextLevel > previousLevel && nextLevel >= 2) {
+    try {
+      await notify(userId, { kind: 'level_up', level: nextLevel });
+    } catch {
+      console.error('game: level_up notification failed');
+    }
+  }
 }
 
 async function reconcileDomains(
@@ -576,7 +612,7 @@ async function reconcileBadges(
   userId: string,
   longestStreak: number,
   ledger: LedgerEvent[],
-): Promise<void> {
+): Promise<string[]> {
   const [unbookCount, readCount, interestCount, cardSum] = await Promise.all([
     countColumn(tx, unbooks, eq(unbooks.userId, userId), eq(unbooks.status, 'ready')),
     countColumn(
@@ -606,15 +642,21 @@ async function reconcileBadges(
     quizPerfect: ledger.some((event) => event.type === XP_EVENT_TYPES.QUIZ_PERFECT_BONUS),
   };
 
-  const catalog = await tx.select({ id: badges.id, rule: badges.rule }).from(badges);
-  const earned = catalog
-    .filter((badge) => qualifiesForBadge(badge.rule, metrics))
-    .map((badge) => badge.id);
-  if (!earned.length) return;
-  await tx
+  const catalog = await tx
+    .select({ id: badges.id, slug: badges.slug, rule: badges.rule })
+    .from(badges);
+  const earned = catalog.filter((badge) => qualifiesForBadge(badge.rule, metrics));
+  if (!earned.length) return [];
+  const inserted = await tx
     .insert(userBadges)
-    .values(earned.map((badgeId) => ({ userId, badgeId })))
-    .onConflictDoNothing({ target: [userBadges.userId, userBadges.badgeId] });
+    .values(earned.map((badge) => ({ userId, badgeId: badge.id })))
+    .onConflictDoNothing({ target: [userBadges.userId, userBadges.badgeId] })
+    .returning({ badgeId: userBadges.badgeId });
+  const slugById = new Map(earned.map((badge) => [badge.id, badge.slug]));
+  return inserted.flatMap((row) => {
+    const slug = slugById.get(row.badgeId);
+    return slug ? [slug] : [];
+  });
 }
 
 async function countColumn(
