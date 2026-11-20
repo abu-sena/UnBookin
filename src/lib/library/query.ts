@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, ilike, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
 import { interests, moduleProgress, modules, sources, unbooks } from '@/db/schema';
 import { requireUser } from '@/lib/auth/session';
@@ -34,7 +34,7 @@ async function loadMyLibrary(
     .select({ slug: interests.slug, name: interests.name })
     .from(unbooks)
     .innerJoin(interests, eq(unbooks.interestId, interests.id))
-    .where(eq(unbooks.userId, userId))
+    .where(and(eq(unbooks.userId, userId), isNull(unbooks.takenDownAt)))
     .groupBy(interests.slug, interests.name)
     .orderBy(asc(interests.name));
 
@@ -44,7 +44,8 @@ async function loadMyLibrary(
     : '';
   const normalizedFilters: LibraryFilters = { ...filters, interest };
 
-  const conditions: SQL<unknown>[] = [eq(unbooks.userId, userId)];
+  // E16-05: a taken-down Unbook is hidden from its owner's library.
+  const conditions: SQL<unknown>[] = [eq(unbooks.userId, userId), isNull(unbooks.takenDownAt)];
   const titlePattern = buildTitlePattern(normalizedFilters.q);
   if (titlePattern) conditions.push(ilike(unbooks.title, titlePattern));
   if (normalizedFilters.interest) conditions.push(eq(interests.slug, normalizedFilters.interest));
@@ -111,7 +112,13 @@ async function loadModuleProgress(database: LibraryDatabase, userId: string, unb
       moduleProgress,
       and(eq(moduleProgress.moduleId, modules.id), eq(moduleProgress.userId, userId)),
     )
-    .where(and(eq(unbooks.userId, userId), inArray(modules.unbookId, unbookIds)));
+    .where(
+      and(
+        eq(unbooks.userId, userId),
+        isNull(unbooks.takenDownAt),
+        inArray(modules.unbookId, unbookIds),
+      ),
+    );
 
   return aggregateModuleProgress(rows);
 }

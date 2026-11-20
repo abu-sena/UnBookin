@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, count, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
 import { interests, mentorMessages, mentorThreads, unbooks } from '@/db/schema';
@@ -121,7 +121,13 @@ export async function getOrCreateThread(
     const [unbook] = await tx
       .select({ id: unbooks.id, title: unbooks.title, status: unbooks.status, sourceId: unbooks.sourceId })
       .from(unbooks)
-      .where(and(eq(unbooks.id, parsedUnbookId), eq(unbooks.userId, userId)))
+      .where(
+        and(
+          eq(unbooks.id, parsedUnbookId),
+          eq(unbooks.userId, userId),
+          isNull(unbooks.takenDownAt),
+        ),
+      )
       .limit(1);
     if (!unbook || unbook.status !== 'ready') throw new MentorError('notFound');
     if (!unbook.sourceId) throw new MentorError('sourceUnavailable');
@@ -166,7 +172,13 @@ export async function getThreadContext(
     .from(mentorThreads)
     .innerJoin(unbooks, eq(unbooks.id, mentorThreads.unbookId))
     .leftJoin(interests, eq(interests.id, unbooks.interestId))
-    .where(and(eq(mentorThreads.id, parsedThreadId), eq(mentorThreads.userId, userId)))
+    .where(
+      and(
+        eq(mentorThreads.id, parsedThreadId),
+        eq(mentorThreads.userId, userId),
+        isNull(unbooks.takenDownAt),
+      ),
+    )
     .limit(1);
   if (!row) throw new MentorError('notFound');
   if (!row.sourceId) throw new MentorError('sourceUnavailable');
@@ -187,7 +199,14 @@ async function assertOwnedThread(
   const [row] = await database
     .select({ id: mentorThreads.id })
     .from(mentorThreads)
-    .where(and(eq(mentorThreads.id, threadId), eq(mentorThreads.userId, identity.userId)))
+    .innerJoin(unbooks, eq(unbooks.id, mentorThreads.unbookId))
+    .where(
+      and(
+        eq(mentorThreads.id, threadId),
+        eq(mentorThreads.userId, identity.userId),
+        isNull(unbooks.takenDownAt),
+      ),
+    )
     .limit(1);
   if (!row) throw new MentorError('notFound');
 }
