@@ -1,18 +1,37 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type UnsubscribeSearchParams = Promise<{ status?: string }>;
+
+/** The result depends on the query string (request data), so it streams inside Suspense (Cache Components). */
+async function UnsubscribeResult({ searchParams }: { searchParams: UnsubscribeSearchParams }) {
+  const [t, params] = await Promise.all([
+    getTranslations('notifications.unsubscribePage'),
+    searchParams,
+  ]);
+  const ok = params.status === 'ok';
+  return (
+    <p
+      role={ok ? 'status' : 'alert'}
+      className={
+        ok
+          ? 'text-success bg-success/10 text-small mt-6 rounded-[var(--radius-input)] p-3 leading-relaxed text-pretty'
+          : 'text-danger bg-danger/10 text-small mt-6 rounded-[var(--radius-input)] p-3 leading-relaxed text-pretty'
+      }
+    >
+      {t(ok ? 'ok' : 'invalid')}
+    </p>
+  );
+}
 
 export default async function UnsubscribePage({
   searchParams,
 }: {
   searchParams: UnsubscribeSearchParams;
 }) {
-  const [t, params] = await Promise.all([
-    getTranslations('notifications.unsubscribePage'),
-    searchParams,
-  ]);
-  const ok = params.status === 'ok';
+  const t = await getTranslations('notifications.unsubscribePage');
 
   return (
     <main className="bg-background flex min-h-dvh items-center justify-center px-4 py-10">
@@ -21,16 +40,9 @@ export default async function UnsubscribePage({
         <p className="text-muted-foreground text-small mt-2 leading-relaxed text-pretty">
           {t('description')}
         </p>
-        <p
-          role={ok ? 'status' : 'alert'}
-          className={
-            ok
-              ? 'text-success bg-success/10 text-small mt-6 rounded-[var(--radius-input)] p-3 leading-relaxed text-pretty'
-              : 'text-danger bg-danger/10 text-small mt-6 rounded-[var(--radius-input)] p-3 leading-relaxed text-pretty'
-          }
-        >
-          {t(ok ? 'ok' : 'invalid')}
-        </p>
+        <Suspense fallback={<Skeleton className="mt-6 h-12 w-full" />}>
+          <UnsubscribeResult searchParams={searchParams} />
+        </Suspense>
         <div className="mt-6 flex flex-col gap-3">
           <Link
             href="/settings"
