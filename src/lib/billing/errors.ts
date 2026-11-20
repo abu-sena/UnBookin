@@ -10,6 +10,8 @@ export const BILLING_ERROR_CODES = [
   'freePlanNotPurchasable',
   'orderLimitReached',
   'paymentNotFound',
+  'originalUnavailable',
+  'originalAlreadyOwned',
   'midtransUnavailable',
   'midtransFailed',
   'midtransInvalidResponse',

@@ -3,7 +3,7 @@ import { and, desc, eq, gt, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '@/db/schema';
-import { payments, plans, subscriptions } from '@/db/schema';
+import { originalPurchases, originals, payments, plans, subscriptions } from '@/db/schema';
 import { BillingError } from '@/lib/billing/errors';
 import {
   resolveSubscriptionPeriod,
@@ -137,6 +137,59 @@ export async function applyPaidPayment(
       status: 'active',
       currentPeriodStart: period.start,
       currentPeriodEnd: period.end,
+    });
+  }
+
+  await tx
+    .update(payments)
+    .set({ midtransStatus: 'paid', paidAt })
+    .where(eq(payments.id, payment.id));
+
+  return { applied: true };
+}
+
+/**
+ * Mark a single-Original payment paid and grant lifetime access in ONE
+ * transaction (E13-02). Locks the payment row first and inserts at most one
+ * `original_purchases` row per payment, so duplicate notifications are no-ops.
+ */
+export async function grantOriginalPurchase(
+  tx: BillingTransaction,
+  paymentId: string,
+  paidAt: Date,
+): Promise<ApplyPaidPaymentResult> {
+  assertPaymentId(paymentId);
+  assertPaidAt(paidAt);
+
+  const [payment] = await tx
+    .select()
+    .from(payments)
+    .where(eq(payments.id, paymentId))
+    .for('update')
+    .limit(1);
+
+  if (!payment) throw new BillingError('paymentNotFound');
+  if (payment.paidAt !== null || payment.midtransStatus === 'paid') return { applied: false };
+  if (payment.kind !== 'original') throw new BillingError('invalidInput');
+  if (!payment.refId) throw new BillingError('paymentNotFound');
+
+  const [original] = await tx
+    .select({ id: originals.id })
+    .from(originals)
+    .where(eq(originals.id, payment.refId))
+    .limit(1);
+  if (!original) throw new BillingError('originalUnavailable');
+
+  const [existing] = await tx
+    .select({ id: originalPurchases.id })
+    .from(originalPurchases)
+    .where(eq(originalPurchases.paymentId, payment.id))
+    .limit(1);
+  if (!existing) {
+    await tx.insert(originalPurchases).values({
+      userId: payment.userId,
+      originalId: original.id,
+      paymentId: payment.id,
     });
   }
 

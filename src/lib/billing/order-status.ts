@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { payments, plans, type Plan } from '@/db/schema';
+import { originals, payments, plans, type Plan } from '@/db/schema';
 import { BillingError } from '@/lib/billing/errors';
 import {
   applyVerifiedNotification,
@@ -23,6 +23,8 @@ export type OrderStatusView = {
   status: OrderStatus;
   planCode: Plan['code'];
   amountIdr: number;
+  /** The purchased Original for `kind = 'original'` orders; absent for subscriptions. */
+  originalSlug?: string;
   /** ISO time the payment settled, or `null` while pending/failed. */
   paidAt: string | null;
 };
@@ -35,6 +37,7 @@ export async function syncOrderStatus(
   const [payment] = await db
     .select({
       id: payments.id,
+      kind: payments.kind,
       refId: payments.refId,
       amountIdr: payments.amountIdr,
       midtransStatus: payments.midtransStatus,
@@ -46,20 +49,36 @@ export async function syncOrderStatus(
 
   if (!payment) throw new BillingError('paymentNotFound');
 
-  const [plan] = payment.refId
-    ? await db
-        .select({ code: plans.code })
-        .from(plans)
-        .where(eq(plans.id, payment.refId))
-        .limit(1)
-    : [];
-  if (!plan) throw new BillingError('paymentNotFound');
+  let planCode: Plan['code'] = 'free';
+  let originalSlug: string | undefined;
+  if (payment.kind === 'original') {
+    const [original] = payment.refId
+      ? await db
+          .select({ slug: originals.slug })
+          .from(originals)
+          .where(eq(originals.id, payment.refId))
+          .limit(1)
+      : [];
+    if (!original) throw new BillingError('paymentNotFound');
+    originalSlug = original.slug;
+  } else {
+    const [plan] = payment.refId
+      ? await db
+          .select({ code: plans.code })
+          .from(plans)
+          .where(eq(plans.id, payment.refId))
+          .limit(1)
+      : [];
+    if (!plan) throw new BillingError('paymentNotFound');
+    planCode = plan.code;
+  }
 
   const view = (status: OrderStatus, paidAt: Date | null): OrderStatusView => ({
     orderId,
     status,
-    planCode: plan.code,
+    planCode,
     amountIdr: payment.amountIdr,
+    ...(originalSlug ? { originalSlug } : {}),
     paidAt: paidAt ? paidAt.toISOString() : null,
   });
 
