@@ -1048,6 +1048,71 @@
       "generic": "Ada yang belum bisa diproses. Coba lagi sebentar lagi, ya."
     }
   },
+  "notifications": {
+    "unbook_ready": {
+      "title": "Unbook kamu siap",
+      "body": "Unbook \"{title}\" sudah selesai ditulis dan siap kamu pelajari.",
+      "emailSubject": "Unbook kamu sudah siap dibaca",
+      "emailBody": "Unbook \"{title}\" sudah selesai ditulis dan siap kamu pelajari. Buka sekarang dan mulai dari modul pertama.",
+      "cta": "Buka Unbook"
+    },
+    "review_due": {
+      "title": "Kartu review menunggu",
+      "body": "{dueCount} kartu sudah jatuh tempo hari ini. Luangkan beberapa menit untuk mengulasnya.",
+      "emailSubject": "{dueCount} kartu review menunggu hari ini",
+      "emailBody": "Ada {dueCount} kartu review yang sudah jatuh tempo hari ini. Ulas sebentar agar ingatanmu tetap kuat.",
+      "cta": "Mulai review"
+    },
+    "streak_risk": {
+      "title": "Streak-mu menunggu",
+      "body": "Kamu punya streak {streakDays} hari dan belum belajar hari ini. Satu modul kecil cukup untuk menjaganya.",
+      "emailSubject": "Jaga streak {streakDays} harimu hari ini",
+      "emailBody": "Kamu punya streak {streakDays} hari dan belum belajar hari ini. Satu modul kecil cukup untuk menjaganya.",
+      "cta": "Lanjut belajar"
+    },
+    "weekly_summary": {
+      "title": "Ringkasan mingguanmu",
+      "body": "Minggu ini kamu mendapat {xpGained} XP, membaca {modulesRead} modul, dan mengulas {reviewsDone} kartu. Teruskan, ya.",
+      "emailSubject": "Ringkasan belajarmu minggu ini",
+      "emailBody": "Minggu ini kamu mendapat {xpGained} XP, membaca {modulesRead} modul, dan mengulas {reviewsDone} kartu. Teruskan, ya.",
+      "cta": "Lihat progres"
+    },
+    "renewal_reminder": {
+      "title": "Langganan segera berakhir",
+      "body": "Langgananmu berakhir dalam {daysLeft} hari. Perpanjang agar akses dan progresmu tetap berjalan.",
+      "emailSubject": "Langgananmu berakhir dalam {daysLeft} hari",
+      "emailBody": "Langgananmu berakhir dalam {daysLeft} hari. Perpanjang agar akses dan progresmu tetap berjalan.",
+      "cta": "Kelola langganan"
+    },
+    "badge_earned": {
+      "title": "Lencana baru terbuka",
+      "body": "Kamu membuka lencana baru. Lihat koleksinya di halaman progres.",
+      "emailSubject": "Lencana baru terbuka",
+      "emailBody": "Kamu membuka lencana baru. Lihat koleksinya di halaman progres.",
+      "cta": "Lihat lencana"
+    },
+    "level_up": {
+      "title": "Naik ke level {level}",
+      "body": "Selamat, kamu sekarang di level {level}. Terus belajar untuk membuka level berikutnya.",
+      "emailSubject": "Kamu naik ke level {level}",
+      "emailBody": "Selamat, kamu sekarang di level {level}. Terus belajar untuk membuka level berikutnya.",
+      "cta": "Lihat progres"
+    },
+    "email": {
+      "greeting": "Halo,",
+      "footer": "Kamu menerima email ini karena mengaktifkan pengingat belajar di Unbookin.",
+      "unsubscribe": "Berhenti berlangganan email ini",
+      "manage": "Atur notifikasi"
+    },
+    "unsubscribePage": {
+      "title": "Berhenti berlangganan",
+      "description": "Kelola email pengingat dari Unbookin. Tautan ini hanya memakai token, tanpa perlu masuk.",
+      "ok": "Email ini sudah dimatikan. Kamu tidak akan menerima email jenis ini lagi.",
+      "invalid": "Tautan ini tidak valid atau sudah tidak berlaku. Coba atur langsung di Pengaturan → Notifikasi.",
+      "manage": "Buka Pengaturan",
+      "back": "Kembali ke beranda"
+    }
+  },
   "mentor": {
     "button": "Tanya Mentor",
     "sheetTitle": "Mentor",
