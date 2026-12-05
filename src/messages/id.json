@@ -924,6 +924,82 @@
     "jobsUnavailable": "Antrean pemrosesan sedang tidak tersedia. Coba lagi sebentar lagi.",
     "processingFailed": "Belum berhasil menyimpan perubahan. Coba lagi, ya."
   },
+  "originals": {
+    "catalog": {
+      "title": "Originals",
+      "description": "Bacaan pilihan dari para ahli, disusun jadi modul belajar yang bisa kamu selesaikan.",
+      "metaTitle": "Originals — bacaan pilihan jadi modul belajar",
+      "metaDescription": "Jelajahi Originals Unbookin: bacaan pilihan yang diubah jadi modul belajar singkat, lengkap dengan modul contoh gratis.",
+      "filterLabel": "Saring Originals menurut minat",
+      "allInterests": "Semua minat",
+      "author": "oleh {name}",
+      "moduleCount": "{count} modul",
+      "minutes": "{minutes} menit",
+      "includedInPro": "Termasuk Pro",
+      "empty": {
+        "message": "Belum ada Original yang diterbitkan. Kembali lagi sebentar lagi, ya.",
+        "action": "Kembali ke beranda"
+      },
+      "noMatches": {
+        "message": "Belum ada Original untuk minat ini.",
+        "action": "Tampilkan semua Original"
+      }
+    },
+    "detail": {
+      "metaTitle": "{title} — Original Unbookin",
+      "metaDescription": "{title} oleh {author}: {moduleCount} modul belajar dari Unbookin.",
+      "back": "Kembali ke katalog",
+      "modulesTitle": "Daftar modul",
+      "sampleBadge": "Contoh gratis",
+      "lockedBadge": "Terkunci",
+      "lockedHint": "Modul ini terbuka setelah kamu membeli Original atau upgrade ke Pro.",
+      "minutes": "{minutes} menit",
+      "modulesEmpty": "Modul untuk Original ini belum tersedia.",
+      "actions": {
+        "signIn": "Masuk untuk mulai",
+        "trySample": "Coba modul contoh",
+        "buy": "Beli {price}",
+        "upgrade": "Upgrade ke Pro",
+        "start": "Mulai",
+        "continue": "Lanjutkan",
+        "processing": "Memproses…",
+        "missingClientKey": "Pembayaran belum tersedia saat ini.",
+        "error": "Belum berhasil memulai. Coba lagi sebentar lagi."
+      }
+    },
+    "library": {
+      "title": "Originals",
+      "description": "Original yang sedang kamu pelajari.",
+      "explore": "Jelajahi Originals",
+      "author": "oleh {name}",
+      "progress": "{read}/{total} modul",
+      "empty": {
+        "message": "Kamu belum mulai mempelajari Original mana pun.",
+        "action": "Jelajahi Originals"
+      }
+    },
+    "path": {
+      "author": "oleh {name}",
+      "lockedTitle": "Modul lainnya terkunci",
+      "lockedBody": "Beli Original ini atau upgrade ke Pro untuk membuka semua modul."
+    },
+    "lockedModule": {
+      "title": "Modul ini terkunci",
+      "body": "Beli Original ini atau upgrade ke Pro untuk membuka modul ini.",
+      "back": "Kembali ke {title}"
+    },
+    "devUi": {
+      "title": "Originals (M9)",
+      "description": "Kartu katalog, aksi detail per status akses, dan baris modul terkunci memakai data contoh.",
+      "catalogTitle": "Kartu katalog",
+      "detailTitle": "Aksi detail per status",
+      "signedOut": "Belum masuk",
+      "sample": "Contoh gratis",
+      "plan": "Paket Pro",
+      "purchase": "Sudah dibeli",
+      "lockedTitle": "Modul terkunci"
+    }
+  },
   "billing": {
     "common": {
       "loading": "Memuat…",
