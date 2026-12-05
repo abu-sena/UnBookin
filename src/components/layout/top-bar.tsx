@@ -15,7 +15,7 @@ import { BrandLogo } from '@/components/brand-logo';
 import { StreakFlame } from '@/components/game/streak-flame';
 
 type TopBarProps = {
-  user?: { name?: string | null; image?: string | null };
+  user?: { name?: string | null; image?: string | null; role?: 'user' | 'admin' | null };
   /** Optional page title; defaults to the app name. */
   title?: string;
   /** Streak day count; omitted renders the flame placeholder only. */
@@ -25,11 +25,12 @@ type TopBarProps = {
 };
 
 export async function TopBar({ title, streakCount, activeToday = false, user }: TopBarProps) {
-  const [tTopBar, tAuth, tProfile, tSettings] = await Promise.all([
+  const [tTopBar, tAuth, tProfile, tSettings, tAdmin] = await Promise.all([
     getTranslations('topBar'),
     getTranslations('auth'),
     getTranslations('profile'),
     getTranslations('settings'),
+    getTranslations('admin'),
   ]);
 
   return (
@@ -77,6 +78,13 @@ export async function TopBar({ title, streakCount, activeToday = false, user }: 
             <DropdownMenuContent align="end">
               {user?.name && (
                 <DropdownMenuLabel className="max-w-56 truncate">{user.name}</DropdownMenuLabel>
+              )}
+              {user?.role === 'admin' && (
+                <DropdownMenuItem asChild>
+                  <Link href="/admin" className="min-h-11 w-full">
+                    {tAdmin('nav.adminLink')}
+                  </Link>
+                </DropdownMenuItem>
               )}
               <DropdownMenuItem asChild>
                 <Link href="/profile" className="min-h-11 w-full">
