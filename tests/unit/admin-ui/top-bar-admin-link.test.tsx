@@ -8,6 +8,12 @@ vi.mock('next-intl/server', () => ({
 vi.mock('@/lib/auth/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/components/brand-logo', () => ({ BrandLogo: () => null }));
 vi.mock('@/components/game/streak-flame', () => ({ StreakFlame: () => null }));
+vi.mock('@/components/notifications/notification-bell', () => ({ NotificationBell: () => null }));
+vi.mock('@/lib/auth/session', () => ({ getCurrentUser: vi.fn(async () => null) }));
+vi.mock('@/lib/notify/queries', () => ({
+  listNotifications: vi.fn(async () => []),
+  getUnreadCount: vi.fn(async () => 0),
+}));
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
