@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
-import { BellIcon, FlameIcon, SettingsIcon, UserIcon, UserRoundIcon } from 'lucide-react';
+import { FlameIcon, SettingsIcon, UserIcon, UserRoundIcon } from 'lucide-react';
+import { NotificationBell } from '@/components/notifications/notification-bell';
+import type { NotificationItemView } from '@/components/notifications/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,8 +13,26 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { signOutAction } from '@/lib/auth/actions';
+import { getCurrentUser } from '@/lib/auth/session';
+import { listNotifications, getUnreadCount } from '@/lib/notify/queries';
 import { BrandLogo } from '@/components/brand-logo';
 import { StreakFlame } from '@/components/game/streak-flame';
+
+type BellData = { unreadCount: number; items: NotificationItemView[] };
+
+const EMPTY_BELL: BellData = { unreadCount: 0, items: [] };
+
+/** Server-rendered bell data; a failed or signed-out read never breaks the app shell. */
+async function loadBell(): Promise<BellData> {
+  const user = await getCurrentUser();
+  if (!user) return EMPTY_BELL;
+  try {
+    const [unreadCount, page] = await Promise.all([getUnreadCount(), listNotifications({})]);
+    return { unreadCount, items: page.items.slice(0, 10) };
+  } catch {
+    return EMPTY_BELL;
+  }
+}
 
 type TopBarProps = {
   user?: { name?: string | null; image?: string | null };
@@ -25,11 +45,12 @@ type TopBarProps = {
 };
 
 export async function TopBar({ title, streakCount, activeToday = false, user }: TopBarProps) {
-  const [tTopBar, tAuth, tProfile, tSettings] = await Promise.all([
+  const [tTopBar, tAuth, tProfile, tSettings, bell] = await Promise.all([
     getTranslations('topBar'),
     getTranslations('auth'),
     getTranslations('profile'),
     getTranslations('settings'),
+    loadBell(),
   ]);
 
   return (
@@ -55,9 +76,7 @@ export async function TopBar({ title, streakCount, activeToday = false, user }: 
             <StreakFlame count={streakCount} activeToday={activeToday} />
           )}
 
-          <Button variant="ghost" size="icon" aria-label={tTopBar('notifications')}>
-            <BellIcon aria-hidden="true" />
-          </Button>
+          <NotificationBell unreadCount={bell.unreadCount} items={bell.items} />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
