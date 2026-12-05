@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandLogo } from '@/components/brand-logo';
 import { LibraryCard } from '@/components/library/library-card';
 import { LibraryFilterForm } from '@/components/library/library-filter-form';
+import { OriginalsShowcase } from '@/components/originals/originals-showcase';
 import { Sheet } from '@/components/layout/sheet';
 import {
   SourceDeleteButton,
@@ -401,6 +402,8 @@ export function DevUiShowcase({
             </ul>
           </div>
         </Section>
+
+        <OriginalsShowcase />
 
         <Section title={t('sectionProgress')}>
           <ul className="flex flex-col gap-3">

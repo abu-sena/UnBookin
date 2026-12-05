@@ -1,8 +1,12 @@
+import { getSnapClientConfig } from '@/components/billing/server-config';
+import { OriginalLockedModuleNotice } from '@/components/originals/original-locked-module-notice';
 import { ModuleReader } from '@/components/reader/module-reader';
 import { loadReaderModule } from '@/components/reader/module-page-data';
 import { requireUser } from '@/lib/auth/session';
+import { getDisplayedPlans } from '@/lib/billing/pricing';
 import { LearningError } from '@/lib/learning/errors';
 import { getUnbookPath } from '@/lib/learning/queries';
+import { loadLockedOriginalModule } from './locked-module-data';
 
 type ModulePageProps = {
   // Next.js 16: `params` is async.
@@ -22,6 +26,26 @@ export default async function ModulePage({ params, searchParams }: ModulePagePro
   const focusLayer = toFocusLayer((await searchParams).layer);
   const user = await requireUser(`/unbook/${unbookId}/module/${moduleId}`);
   const identity = { userId: user.id };
+
+  // A locked-but-visible module of an Original shows a buy/upgrade notice
+  // instead of a raw 404 (E13-02).
+  const locked = await loadLockedOriginalModule(identity, unbookId, moduleId);
+  if (locked) {
+    const config = getSnapClientConfig();
+    const plans = await getDisplayedPlans('A');
+    return (
+      <OriginalLockedModuleNotice
+        originalId={locked.originalId}
+        slug={locked.slug}
+        title={locked.title}
+        moduleTitle={locked.moduleTitle}
+        priceIdr={locked.priceIdr}
+        clientKey={config.clientKey}
+        snapUrl={config.snapUrl}
+        plans={plans}
+      />
+    );
+  }
 
   const moduleData = await loadReaderModule(identity, unbookId, moduleId);
 

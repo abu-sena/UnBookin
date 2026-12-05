@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth/session';
 import { LearningError } from '@/lib/learning/errors';
 import { getUnbookPath, type UnbookPath } from '@/lib/learning/queries';
 import { getMySourceProgress } from '@/lib/sources/queries';
+import { OriginalUnbookPage } from './original-unbook-page';
 
 type UnbookPageProps = {
   // Next.js 16: `params` is async.
@@ -15,8 +16,10 @@ export default async function UnbookPage({ params }: UnbookPageProps) {
   const { unbookId } = await params;
   const progress = await getMySourceProgress(unbookId);
 
-  // getMySourceProgress rejects invalid ids and rows the user does not own.
-  if (!progress) notFound();
+  // getMySourceProgress rejects invalid ids and rows the user does not own. An
+  // Original's Unbook is owned by the admin account, so those readers use the
+  // access-aware path instead of the personal progress view.
+  if (!progress) return <OriginalUnbookPage unbookId={unbookId} />;
 
   let path: UnbookPath | null = null;
   if (progress.unbookStatus === 'ready') {
