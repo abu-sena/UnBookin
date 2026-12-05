@@ -48,8 +48,10 @@ function paidPredicate() {
  * One batch of aggregate queries; no row-by-row loops. Revenue and AI cost are
  * read from `payments` and `ai_calls` exactly as the M9 plan decided.
  */
-export async function getAdminDashboard(now: Date = new Date()): Promise<AdminDashboard> {
+export async function getAdminDashboard(at?: Date): Promise<AdminDashboard> {
+  // Auth first: it reads the request, so the clock below is never read during prerender.
   await requireAdmin('/admin');
+  const now = at ?? new Date();
 
   const dayStart = startOfUtcDay(now);
   const monthStart = startOfUtcMonth(now);
