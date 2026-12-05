@@ -15,16 +15,16 @@ function mount() {
 }
 
 describe('SettingsList', () => {
-  it('renders six rows with two marked as coming soon', () => {
+  it('renders six rows with one marked as coming soon', () => {
     const { container } = mount();
 
     expect(screen.getAllByRole('listitem')).toHaveLength(6);
-    expect(screen.getAllByText(messages.settings.comingSoon)).toHaveLength(2);
-    expect(container.querySelectorAll('[aria-disabled="true"]')).toHaveLength(2);
-    expect(screen.getAllByRole('link')).toHaveLength(4);
+    expect(screen.getAllByText(messages.settings.comingSoon)).toHaveLength(1);
+    expect(container.querySelectorAll('[aria-disabled="true"]')).toHaveLength(1);
+    expect(screen.getAllByRole('link')).toHaveLength(5);
   });
 
-  it('links the four live rows to their settings pages', () => {
+  it('links the live rows to their settings pages', () => {
     mount();
 
     expect(
@@ -33,5 +33,8 @@ describe('SettingsList', () => {
     expect(
       screen.getByRole('link', { name: new RegExp(messages.settings.rows.appearance) }),
     ).toHaveAttribute('href', '/settings/tampilan');
+    expect(
+      screen.getByRole('link', { name: new RegExp(messages.settings.rows.notifications) }),
+    ).toHaveAttribute('href', '/settings/notifikasi');
   });
 });

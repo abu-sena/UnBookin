@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { ChevronLeftIcon } from 'lucide-react';
+import { ByokModelPicker } from '@/components/byok/byok-model-picker';
 import { ByokSettings } from '@/components/byok/byok-settings';
 import type { ByokStatusView } from '@/components/byok/byok-status-card';
 import { PageHeader } from '@/components/ui-kit/page-header';
-import { getByokStatus } from '@/lib/byok/actions';
 import { requireUser } from '@/lib/auth/session';
+import { resolveActivePlan } from '@/lib/billing/active-plan';
+import { getByokStatus } from '@/lib/byok/actions';
+import { getByokModelOptionsForUser, type ByokModelOptions } from '@/lib/byok/model-prefs';
 
 type ModelAiPageProps = {
   searchParams: Promise<{ byok?: string | string[] }>;
@@ -18,12 +21,16 @@ const DISCONNECTED: ByokStatusView = {
   verifiedAt: null,
 };
 
+const EMPTY_OPTIONS: ByokModelOptions = { categories: [] };
+
 export default async function ModelAiPage({ searchParams }: ModelAiPageProps) {
-  await requireUser('/settings/model-ai');
-  const [t, params, statusResult] = await Promise.all([
+  const user = await requireUser('/settings/model-ai');
+  const [t, params, statusResult, plan, optionsResult] = await Promise.all([
     getTranslations('byokSettings'),
     searchParams,
     getByokStatus(),
+    resolveActivePlan(user.id),
+    getByokModelOptionsForUser(user.id).catch(() => EMPTY_OPTIONS),
   ]);
 
   const status: ByokStatusView =
@@ -52,6 +59,11 @@ export default async function ModelAiPage({ searchParams }: ModelAiPageProps) {
       </Link>
       <PageHeader title={t('title')} description={t('description')} />
       <ByokSettings status={status} result={result} />
+      <ByokModelPicker
+        isByokPlan={Boolean(plan?.byok)}
+        hasKey={status.connected}
+        initialOptions={optionsResult}
+      />
     </div>
   );
 }

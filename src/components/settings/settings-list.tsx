@@ -58,6 +58,7 @@ const rows: SettingsRow[] = [
     labelKey: 'notifications',
     descriptionKey: 'notificationsDescription',
     icon: BellIcon,
+    href: '/settings/notifikasi',
   },
   {
     labelKey: 'privacy',

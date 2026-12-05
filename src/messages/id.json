@@ -1127,6 +1127,20 @@
     },
     "planNote": "BYOK membutuhkan paket Pro BYOK. Pilih paket itu di halaman Langganan agar kunci ini dipakai.",
     "modelNote": "Pilihan model AI untuk pengguna BYOK menyusul di pembaruan berikutnya.",
+    "models": {
+      "title": "Pilihan model",
+      "description": "Pilih model untuk menulis modul dan mentor. Tanpa pilihan, Unbookin memakai model bawaan.",
+      "category": {
+        "module_writing": "Menulis modul",
+        "mentor": "Mentor"
+      },
+      "defaultOption": "Bawaan Unbookin",
+      "empty": "Admin belum menambahkan model untuk kategori ini. Kamu tetap bisa memakai model bawaan Unbookin.",
+      "notByokPlan": "Pilihan model hanya tersedia untuk paket Pro BYOK. Kamu tetap memakai model bawaan Unbookin.",
+      "connectKey": "Hubungkan kunci OpenRouter dulu untuk memilih model.",
+      "saving": "Menyimpan…",
+      "saveError": "Pilihan model belum tersimpan. Coba lagi, ya."
+    },
     "errors": {
       "byokKeyRejected": "Kunci OpenRouter ditolak. Periksa lagi kuncinya, ya.",
       "byokKeyMissing": "Belum ada kunci tersimpan. Hubungkan OpenRouter dulu.",
@@ -1197,6 +1211,43 @@
       "invalid": "Tautan ini tidak valid atau sudah tidak berlaku. Coba atur langsung di Pengaturan → Notifikasi.",
       "manage": "Buka Pengaturan",
       "back": "Kembali ke beranda"
+    },
+    "ui": {
+      "title": "Notifikasi",
+      "pageDescription": "Semua kabar dan pengingat dari Unbookin.",
+      "bellAria": "Notifikasi",
+      "bellAriaCount": "Notifikasi, {count} belum dibaca",
+      "empty": "Belum ada notifikasi. Kabar tentang Unbook, review, dan streak akan muncul di sini.",
+      "emptyAction": "Unbook bacaan pertamamu",
+      "markAllRead": "Tandai semua dibaca",
+      "seeAll": "Lihat semua",
+      "loadMore": "Muat lagi",
+      "loadingMore": "Memuat…",
+      "loadError": "Notifikasi belum bisa dimuat. Coba lagi, ya.",
+      "retry": "Coba lagi",
+      "unread": "Belum dibaca",
+      "unbookReadyBodyFallback": "Unbook kamu sudah selesai ditulis dan siap kamu pelajari.",
+      "devUiTitle": "Notifikasi (M9)",
+      "devUiDescription": "Lonceng, daftar notifikasi, pengaturan email, dan pemilih model BYOK dengan data contoh.",
+      "bellStates": "Lonceng dan badge",
+      "itemStates": "Keadaan item",
+      "settingsStates": "Pengaturan email",
+      "modelPickerStates": "Pemilih model BYOK"
+    },
+    "settings": {
+      "title": "Notifikasi",
+      "description": "Atur email pengingat yang kamu terima.",
+      "emailTitle": "Email pengingat",
+      "alwaysNote": "Notifikasi di aplikasi selalu muncul. Email hanya terkirim bila alamat emailmu sudah diverifikasi.",
+      "kinds": {
+        "unbookReady": "Unbook selesai",
+        "reviewDue": "Kartu jatuh tempo",
+        "streakRisk": "Streak terancam",
+        "weeklySummary": "Ringkasan mingguan",
+        "renewal": "Pengingat perpanjangan"
+      },
+      "saveError": "Pengaturan belum tersimpan. Coba lagi, ya.",
+      "saving": "Menyimpan…"
     }
   },
   "mentor": {
