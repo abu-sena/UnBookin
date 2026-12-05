@@ -45,6 +45,7 @@ import { MentorShowcase } from '@/components/mentor/mentor-showcase';
 import { BillingShowcase } from '@/components/billing/billing-showcase';
 import { GameShowcase } from './game-showcase';
 import { LearningShowcase } from './learning-showcase';
+import { NotifyShowcase } from './notify-showcase';
 
 type DevUiShowcaseProps = {
   title: string;
@@ -179,6 +180,7 @@ export function DevUiShowcase({
   const tGame = useTranslations('game.devUi');
   const tMentor = useTranslations('mentor.devUi');
   const tBilling = useTranslations('billing.devUi');
+  const tNotify = useTranslations('notifications.ui');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [previewAdapter] = useState(() => createPreviewSourceUploadAdapter());
 
@@ -441,6 +443,10 @@ export function DevUiShowcase({
         <Section title={tBilling('title')}>
           <p className="text-body text-text-muted">{tBilling('description')}</p>
           <BillingShowcase />
+        </Section>
+
+        <Section title={tNotify('devUiTitle')}>
+          <NotifyShowcase />
         </Section>
 
         <Section title={t('sectionNavigation')}>
