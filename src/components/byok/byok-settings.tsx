@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Sheet } from '@/components/layout/sheet';
 import { Button } from '@/components/ui/button';
@@ -19,10 +20,16 @@ type ByokSettingsProps = {
 /** E12 settings: OAuth link, manual key, retest, and disconnect with confirmation. */
 export function ByokSettings({ status: initialStatus, result }: ByokSettingsProps) {
   const t = useTranslations('byokSettings');
+  const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  function handleConnected(last4: string) {
+    setStatus({ connected: true, last4, via: 'manual', verifiedAt: new Date().toISOString() });
+    router.refresh();
+  }
 
   async function retest() {
     setBusy(true);
@@ -47,6 +54,7 @@ export function ByokSettings({ status: initialStatus, result }: ByokSettingsProp
     if (response.ok) {
       setStatus({ connected: false, last4: null, via: null, verifiedAt: null });
       setConfirmOpen(false);
+      router.refresh();
     } else {
       setError(response.error);
     }
@@ -85,11 +93,7 @@ export function ByokSettings({ status: initialStatus, result }: ByokSettingsProp
               <h2 className="text-h3">{t('manualTitle')}</h2>
               <p className="text-small text-text-muted">{t('manualDescription')}</p>
             </div>
-            <ManualKeyForm
-              onConnected={(last4) =>
-                setStatus({ connected: true, last4, via: 'manual', verifiedAt: new Date().toISOString() })
-              }
-            />
+            <ManualKeyForm onConnected={handleConnected} />
           </div>
         </div>
       )}

@@ -25,6 +25,16 @@ export default async function globalSetup(): Promise<void> {
       run('scripts/dev/seed-mentor.ts', []);
       try {
         run('scripts/dev/seed-billing.ts', []);
+        try {
+          run('scripts/dev/seed-m9.ts', []);
+        } catch (error) {
+          try {
+            run('scripts/dev/seed-m9.ts', ['--cleanup']);
+          } catch {
+            // Keep the original failure and still unwind the rest.
+          }
+          throw error;
+        }
       } catch (error) {
         try {
           run('scripts/dev/seed-billing.ts', ['--cleanup']);

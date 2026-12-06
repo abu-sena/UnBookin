@@ -26,7 +26,10 @@
  *   GET  /openrouter-auth?callback_url=...     -> redirect back with a fixture code
  *   POST /api/v1/auth/keys                     -> PKCE-checked {key}
  *   GET  /api/v1/key                           -> 200 fixture key, 401 invalid
- *   GET  /debug/auth  (loopback only)          -> auth counters
+ *   POST /resend/emails                        -> stores only recipient/subject/unsubscribe
+ *   GET  /debug/resend (loopback only)         -> stored metadata, never bodies
+ *   POST /debug/resend/reset (loopback only)   -> clear stored metadata
+ *   GET  /debug/auth  (loopback only)          -> auth counters + last model id
  */
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -51,6 +54,8 @@ const MIDTRANS_SERVER_KEY = process.env.E2E_MIDTRANS_SERVER_KEY ?? 'm8-e2e-midtr
 const BYOK_FIXTURE_KEY =
   process.env.E2E_BYOK_FIXTURE_KEY ?? 'sk-or-v1-e2e000000000000000000000000abcd';
 const OAUTH_CODE = 'm8-e2e-oauth-code';
+const RESEND_API_KEY = process.env.E2E_RESEND_API_KEY ?? 're-m9-e2e-fixture-only';
+const MAX_RESEND_BYTES = 262_144;
 
 const SCORE_BY_MODE = { low: 2, high: 4 };
 const FEEDBACK_BY_MODE = {
@@ -227,6 +232,10 @@ export function createProviderServer(initialMode = 'high') {
     oauthChallenges: new Map(),
     /** Counters only; no Authorization token is ever stored. */
     auth: { byokChats: 0, platformChats: 0, keyChecks: 0 },
+    /** Last model id seen in a completion request; no prompt or body is stored. */
+    lastModel: null,
+    /** Metadata only: recipient, subject and unsubscribe URL. Never the body. */
+    resend: [],
   };
 
   const server = createServer(async (request, response) => {
@@ -258,6 +267,56 @@ export function createProviderServer(initialMode = 'high') {
     }
 
     const origin = `http://${request.headers.host ?? '127.0.0.1'}`;
+
+    if (request.method === 'POST' && path === '/resend/emails') {
+      const expected = `Bearer ${RESEND_API_KEY}`;
+      if (request.headers.authorization !== expected) {
+        return send(response, 401, { error: 'unauthorized' });
+      }
+      const body = await readBounded(request, MAX_RESEND_BYTES);
+      if (body === null) return send(response, 413, { error: 'too large' });
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        return send(response, 400, { error: 'invalid json' });
+      }
+      const subject = typeof payload?.subject === 'string' ? payload.subject : '';
+      const to = Array.isArray(payload?.to)
+        ? payload.to.filter((value) => typeof value === 'string')
+        : typeof payload?.to === 'string'
+          ? [payload.to]
+          : [];
+      if (!subject || to.length === 0) return send(response, 422, { error: 'invalid email' });
+      const headers = payload?.headers && typeof payload.headers === 'object' ? payload.headers : {};
+      const listUnsubscribe =
+        typeof headers['List-Unsubscribe'] === 'string' ? headers['List-Unsubscribe'] : null;
+      const searchable = `${typeof payload?.text === 'string' ? payload.text : ''}
+${
+        typeof payload?.html === 'string' ? payload.html : ''
+      }`;
+      const match = /https?:\/\/[^"'\s<>]*\/api\/notifications\/unsubscribe\?token=[^"'\s<>]+/.exec(
+        searchable,
+      );
+      state.resend.push({
+        to,
+        subject,
+        listUnsubscribe,
+        unsubscribeUrl: match ? match[0] : null,
+      });
+      return send(response, 200, { id: `m9-e2e-email-${state.resend.length}` });
+    }
+
+    if (request.method === 'GET' && path === '/debug/resend') {
+      if (!loopback) return send(response, 403, { error: 'loopback only' });
+      return send(response, 200, { emails: state.resend, count: state.resend.length });
+    }
+
+    if (request.method === 'POST' && path === '/debug/resend/reset') {
+      if (!loopback) return send(response, 403, { error: 'loopback only' });
+      state.resend = [];
+      return send(response, 200, { ok: true });
+    }
 
     if (request.method === 'POST' && path === '/midtrans/snap/v1/transactions') {
       const expected = `Basic ${Buffer.from(`${MIDTRANS_SERVER_KEY}:`).toString('base64')}`;
@@ -381,6 +440,7 @@ export function createProviderServer(initialMode = 'high') {
         byokChats: state.auth.byokChats,
         platformChats: state.auth.platformChats,
         keyChecks: state.auth.keyChecks,
+        lastModel: state.lastModel,
       });
     }
 
@@ -395,12 +455,17 @@ export function createProviderServer(initialMode = 'high') {
       if (state.mode === 'fail' || state.mode === 'mentor-fail')
         return send(response, 500, { error: { message: 'fixture failure' } });
 
-      let streamRequested = false;
+      let parsedBody = null;
       try {
-        streamRequested = JSON.parse(body)?.stream === true;
+        parsedBody = JSON.parse(body);
       } catch {
-        streamRequested = false;
+        parsedBody = null;
       }
+      state.lastModel =
+        typeof parsedBody?.model === 'string' && parsedBody.model.length > 0
+          ? parsedBody.model
+          : null;
+      const streamRequested = parsedBody?.stream === true;
       if (streamRequested) {
         streamMentor(response, state.mode);
         return;

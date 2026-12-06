@@ -188,7 +188,7 @@ export function ModuleEditor({ moduleId, title, content }: ModuleEditorProps) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-h3">{t('originals.moduleEditor.title')}</h2>
         <span className="text-caption text-text-muted">{title}</span>

@@ -20,6 +20,12 @@ import {
   E2E_MIDTRANS_SNAP_URL,
   E2E_OPENROUTER_AUTH_URL,
 } from './tests/e2e/support/billing';
+import {
+  E2E_EMAIL_FROM,
+  E2E_NOTIFY_UNSUBSCRIBE_SECRET,
+  E2E_RESEND_API_KEY,
+  E2E_RESEND_BASE_URL,
+} from './tests/e2e/support/m9';
 import { assertLocalBaseUrl, assertLocalTestDatabase } from './tests/e2e/support/guards';
 
 // Refuse production URLs / databases before Playwright starts anything.
@@ -78,6 +84,7 @@ export default defineConfig({
         E2E_PROVIDER_PORT: String(E2E_PROVIDER_PORT),
         E2E_MIDTRANS_SERVER_KEY,
         E2E_BYOK_FIXTURE_KEY: E2E_FIXTURE_BYOK_KEY,
+        E2E_RESEND_API_KEY,
       },
     },
     {
@@ -104,6 +111,10 @@ export default defineConfig({
         OPENROUTER_AUTH_URL: E2E_OPENROUTER_AUTH_URL,
         BYOK_ENCRYPTION_KEY: E2E_BYOK_ENCRYPTION_KEY,
         BYOK_ENCRYPTION_KEY_VERSION: '1',
+        RESEND_API_KEY: E2E_RESEND_API_KEY,
+        RESEND_BASE_URL: E2E_RESEND_BASE_URL,
+        EMAIL_FROM: E2E_EMAIL_FROM,
+        NOTIFY_UNSUBSCRIBE_SECRET: E2E_NOTIFY_UNSUBSCRIBE_SECRET,
         TZ: 'UTC',
       },
     },
