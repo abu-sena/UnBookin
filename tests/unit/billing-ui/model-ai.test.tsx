@@ -16,6 +16,8 @@ vi.mock('@/lib/byok/actions', () => ({
   retestByok: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 vi.mock('@/components/layout/sheet', () => ({
   Sheet: ({
     open,

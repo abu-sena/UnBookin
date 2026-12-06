@@ -194,7 +194,10 @@ export async function updateOriginalModule(input: unknown): Promise<{ moduleId: 
       .limit(1);
     if (!owned) throw new AdminError('notFound');
 
-    await tx.update(modules).set({ content }).where(eq(modules.id, moduleId));
+    await tx
+      .update(modules)
+      .set({ content, estimatedMinutes: content.estimatedMinutes })
+      .where(eq(modules.id, moduleId));
     await logAudit(
       {
         actorId: actor.id,
